@@ -320,7 +320,46 @@ namespace AsyncLua.Interpreting
 									}
 									else
 									{
-										registers[inst.A] = targetGlobals.Get(key);
+										var current = (LuaValue)targetGlobals;
+										while (true)
+										{
+											if (current is LuaTable curTbl)
+											{
+												var raw = curTbl.Get(key);
+												if (raw.Type != LuaType.Nil)
+												{
+													registers[inst.A] = raw;
+													break;
+												}
+											}
+
+											var index = GetMetamethod(context.State, current, LuaMetatableEvent.Index, MetatableMode.Aggressive);
+											if (index.Type == LuaType.Nil)
+											{
+												registers[inst.A] = LuaNil.Instance;
+												break;
+											}
+
+											if (index is LuaFunction indexFunc)
+											{
+												LuaTuple mmResult;
+												if (async)
+													mmResult = await indexFunc.InvokeAsync(context, new[] { current, key });
+												else
+													mmResult = indexFunc.Invoke(context, new[] { current, key });
+												registers[inst.A] = mmResult.Count > 0 ? mmResult[0] : LuaNil.Instance;
+												break;
+											}
+
+											if (index is LuaTable indexTable)
+											{
+												current = indexTable;
+												continue;
+											}
+
+											registers[inst.A] = LuaNil.Instance;
+											break;
+										}
 									}
 									pc++;
 									break;
@@ -343,7 +382,26 @@ namespace AsyncLua.Interpreting
 									}
 									else
 									{
-										targetGlobals.Set(key, registers[inst.A]);
+										var assignedValue = registers[inst.A];
+										if (targetGlobals.ContainsKey(key) && context.Settings.MetatableMode != MetatableMode.Aggressive)
+										{
+											targetGlobals.Set(key, assignedValue);
+										}
+										else
+										{
+											var newIndex = GetMetamethod(context.State, targetGlobals, LuaMetatableEvent.NewIndex, MetatableMode.Aggressive);
+											if (newIndex.Type != LuaType.Nil && newIndex is LuaFunction newIndexFunc)
+											{
+												if (async)
+													await newIndexFunc.InvokeAsync(context, new[] { (LuaValue)targetGlobals, key, assignedValue });
+												else
+													newIndexFunc.Invoke(context, new[] { (LuaValue)targetGlobals, key, assignedValue });
+											}
+											else
+											{
+												targetGlobals.Set(key, assignedValue);
+											}
+										}
 									}
 									pc++;
 									break;
