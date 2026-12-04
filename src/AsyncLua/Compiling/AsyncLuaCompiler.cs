@@ -202,6 +202,8 @@ namespace AsyncLua.Compiling
 			// BEFORE compiling values, so forward references (closures capturing
 			// the variable being assigned) see the local.
 			int baseReg = _nextRegister;
+			bool[] reusesVisibleLocal = new bool[targetCount];
+			bool[] assignsEnclosingLocal = new bool[targetCount];
 			for (int i = 0; i < targetCount; i++)
 			{
 				int reg = AllocateRegister(); // = baseReg + i
@@ -211,7 +213,15 @@ namespace AsyncLua.Compiling
 					var scope = ResolveScope(node.Scope);
 					if (scope == VariableScope.Local)
 					{
-						_locals[ident.Name] = reg;
+						// A bare assignment declares a local only when the name is not already visible. With
+						// locals-by-default a declaration here would shadow an enclosing local and break the
+						// `local n = 0; for ... do n = n + 1 end` shape. An explicit `local` still shadows.
+						if (node.Scope is null && _locals.ContainsKey(ident.Name))
+							reusesVisibleLocal[i] = true;
+						else if (node.Scope is null && HasEnclosingLocal(ident.Name))
+							assignsEnclosingLocal[i] = true;
+						else
+							_locals[ident.Name] = reg;
 					}
 				}
 			}
@@ -332,6 +342,20 @@ namespace AsyncLua.Compiling
 								EmitSETGLOBAL(ident.Name, srcReg);
 							}
 						}
+					}
+					else if (reusesVisibleLocal[i] && _locals.TryGetValue(ident.Name, out int visibleReg))
+					{
+						Emit(OpCode.MOVE, visibleReg, srcReg);
+					}
+					else if (assignsEnclosingLocal[i])
+					{
+						// The name lives in an enclosing function, so the write has to travel as an upvalue
+						// instead of declaring a second local that would shadow it.
+						int? upvalueIndex = ResolveUpvalue(ident.Name);
+						if (upvalueIndex.HasValue)
+							Emit(OpCode.SETUPVAL, upvalueIndex.Value, srcReg);
+						else
+							EmitSETGLOBAL(ident.Name, srcReg);
 					}
 				}
 				else if (target is IndexNode index)
@@ -1689,6 +1713,18 @@ namespace AsyncLua.Compiling
 		// ═══════════════════════════════════════════════════════════════
 		// UPVALUE RESOLUTION
 		// ═══════════════════════════════════════════════════════════════
+
+		/// <summary>
+		/// Determines whether any enclosing function declares the name as a local, without recording an upvalue.
+		/// </summary>
+		private bool HasEnclosingLocal(string name)
+		{
+			for (var scope = _parent; scope is not null; scope = scope._parent)
+				if (scope._locals.ContainsKey(name))
+					return true;
+
+			return false;
+		}
 
 		/// <summary>
 		/// Attempts to resolve a variable name to an upvalue index.
