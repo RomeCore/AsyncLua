@@ -41,6 +41,8 @@ public class UserDataMetatableGeneratorTests
 		public LuaValue NativeParams(int height, params LuaValue[] values) =>
 			new LuaValue($"height={height}, values={string.Join(", ", values)}");
 
+		public LuaValue[] Pair() => [new LuaValue("first"), new LuaValue(2)];
+
 		public override string ToString() => $"Player:{Name}({Level})";
 	}
 
@@ -321,6 +323,19 @@ public class UserDataMetatableGeneratorTests
 		var result2 = state.Execute("return p:NativeParams(1, 'def', 2, true)").FirstValue().Str();
 		Assert.Equal("height=3, values=", result1);
 		Assert.Equal("height=1, values=def, 2, true", result2);
+	}
+
+	[Fact]
+	public void MethodCall_LuaValueArray_ReturnsMultipleValues()
+	{
+		var state = CreateState();
+		var player = new Player();
+		UserDataMetatableGenerator.RegisterObject(state, "p", player);
+
+		var result = state.Execute("return p:Pair()");
+		Assert.Equal(2, result.Length);
+		Assert.Equal("first", result[0].Str());
+		Assert.Equal(2.0, result[1].Number());
 	}
 
 	// ── Params method ────────────────────────────────────────────────────

@@ -412,6 +412,10 @@ namespace AsyncLua.Values
 					if (returnsVoid)
 						return [];
 
+					// A method returning LuaValue[] yields multiple results, not one table - same as async.
+					if (result is LuaValue[] values)
+						return values;
+
 					var converted = LuaValueConverter.ToLuaValue(result);
 					return [converted];
 				}
