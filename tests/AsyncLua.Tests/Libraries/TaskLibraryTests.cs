@@ -316,6 +316,23 @@ public class TaskLibraryTests
     }
 
     [Fact]
+    public async Task Create_ColonSyntax_CompletesTheTask()
+    {
+        var state = CreateState();
+
+        var result = await state.ExecuteAsync(@"
+            local t = task.create()
+            t:set_result(7, 8)
+            local a, b = await t
+            return a, b
+        ");
+
+        Assert.Equal(2, result.Length);
+        Assert.Equal(7.0, result[0].Number());
+        Assert.Equal(8.0, result[1].Number());
+    }
+
+    [Fact]
     public async Task Create_SetResultWithoutValues_AwaitsNil()
     {
         var state = CreateState();

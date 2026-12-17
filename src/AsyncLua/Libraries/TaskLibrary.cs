@@ -129,7 +129,7 @@ namespace AsyncLua.Libraries
 					return [LuaValue.FromTaskSource(new TaskCompletionSource<LuaValue[]>())];
 				}, "task.create"));
 
-			table.Set(new LuaValue("set_result"), new LuaCallbackFunction(
+			var setResult = new LuaCallbackFunction(
 				(ctx, args) =>
 				{
 					if (args.Length < 1 || !args[0].TryGetTaskSource(out var source))
@@ -140,9 +140,9 @@ namespace AsyncLua.Libraries
 						throw new LuaRuntimeException("task.set_result: the task is already completed.");
 
 					return [];
-				}, "task.set_result"));
+				}, "task.set_result");
 
-			table.Set(new LuaValue("set_error"), new LuaCallbackFunction(
+			var setError = new LuaCallbackFunction(
 				(ctx, args) =>
 				{
 					if (args.Length < 1 || !args[0].TryGetTaskSource(out var source))
@@ -154,7 +154,21 @@ namespace AsyncLua.Libraries
 						throw new LuaRuntimeException("task.set_error: the task is already completed.");
 
 					return [];
-				}, "task.set_error"));
+				}, "task.set_error");
+
+			table.Set(new LuaValue("set_result"), setResult);
+			table.Set(new LuaValue("set_error"), setError);
+
+			// A task is a tagged value, not userdata, so it carries no per-object metatable. The shared type
+			// metatable restores the colon syntax: t:set_result(x) passes the task as the first argument.
+			state.TypeMetatables[(int)LuaType.Task] = new LuaTable
+			{
+				[LuaMetatableEvent.Index] = new LuaTable
+				{
+					["set_result"] = setResult,
+					["set_error"] = setError,
+				}
+			};
 		}
 
 		/// <summary>
