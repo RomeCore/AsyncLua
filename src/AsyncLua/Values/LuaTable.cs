@@ -761,6 +761,7 @@ namespace AsyncLua.Values
 		/// </summary>
 		private void AbsorbFollowing()
 		{
+			if (_liveHashCount == 0) return;
 			while (true)
 			{
 				var nextKey = new LuaNumber(_array.Count + 1);

@@ -104,7 +104,7 @@ namespace AsyncLua.Parsing
 
 			builder.Settings.Skip(b => b.Rule("skip"), ParserSkippingStrategy.TryParseThenSkipLazy);
 
-			builder.Settings.UseCaching();
+			builder.Settings.UseFirstCharacterMatch();
 
 			DeclareExpressions(builder);
 
