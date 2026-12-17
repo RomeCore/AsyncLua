@@ -13,6 +13,7 @@
     <PackageReference Include="BenchmarkDotNet" Version="0.15.0" />
     <PackageReference Include="NLua" Version="1.7.5" />
     <PackageReference Include="MoonSharp" Version="2.0.0" />
+    <PackageReference Include="LuaCSharp" Version="0.5.8" />
   </ItemGroup>
 
   <ItemGroup>

@@ -13,6 +13,7 @@ namespace AsyncLua.Benchmarks;
 /// parsing, compilation, and execution.
 /// </summary>
 [MemoryDiagnoser]
+[ShortRunJob]
 public class PipelineBenchmarks
 {
     private AsyncLuaParser _parser = null!;

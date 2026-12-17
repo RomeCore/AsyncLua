@@ -1,6 +1,8 @@
 using AsyncLua.Values;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Running;
+using Lua;
+using LuaCSharp = Lua;
 
 namespace AsyncLua.Benchmarks;
 
@@ -24,11 +26,13 @@ public static class Program
 /// Benchmarks for parsing + compiling + executing simple Lua chunks.
 /// </summary>
 [MemoryDiagnoser]
+[ShortRunJob]
 public class BasicExecutionBenchmarks
 {
     private LuaState _asyncLuaState = null!;
     private NLua.Lua _nLuaState = null!;
     private MoonSharp.Interpreter.Script _moonSharpScript = null!;
+    private LuaCSharp.LuaState _luaCSharpState = null!;
 
     [GlobalSetup]
     public void Setup()
@@ -39,12 +43,15 @@ public class BasicExecutionBenchmarks
         _nLuaState.State.Encoding = System.Text.Encoding.UTF8;
 
         _moonSharpScript = new MoonSharp.Interpreter.Script();
+
+        _luaCSharpState = LuaCSharp.LuaState.Create();
     }
 
     [GlobalCleanup]
     public void Cleanup()
     {
         _nLuaState?.Dispose();
+        _luaCSharpState?.Dispose();
     }
 
     [Benchmark]
@@ -64,6 +71,12 @@ public class BasicExecutionBenchmarks
     {
         return _moonSharpScript.DoString("return 2 + 3 * 4");
     }
+
+    [Benchmark]
+    public LuaCSharp.LuaValue[] LuaCSharp_SimpleExpression()
+    {
+        return _luaCSharpState.DoStringAsync("return 2 + 3 * 4").GetAwaiter().GetResult();
+    }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -74,11 +87,13 @@ public class BasicExecutionBenchmarks
 /// Benchmarks for tight loops — measures bytecode dispatch efficiency.
 /// </summary>
 [MemoryDiagnoser]
+[ShortRunJob]
 public class LoopBenchmarks
 {
     private LuaState _asyncLuaState = null!;
     private NLua.Lua _nLuaState = null!;
     private MoonSharp.Interpreter.Script _moonSharpScript = null!;
+    private LuaCSharp.LuaState _luaCSharpState = null!;
 
     private const string LoopScript = @"
 local sum = 0
@@ -94,12 +109,14 @@ return sum
         _asyncLuaState = new LuaState();
         _nLuaState = new NLua.Lua();
         _moonSharpScript = new MoonSharp.Interpreter.Script();
+        _luaCSharpState = LuaCSharp.LuaState.Create();
     }
 
     [GlobalCleanup]
     public void Cleanup()
     {
         _nLuaState?.Dispose();
+        _luaCSharpState?.Dispose();
     }
 
     [Benchmark]
@@ -119,6 +136,12 @@ return sum
     {
         return _moonSharpScript.DoString(LoopScript);
     }
+
+    [Benchmark]
+    public LuaCSharp.LuaValue[] LuaCSharp_SumLoop1000()
+    {
+        return _luaCSharpState.DoStringAsync(LoopScript).GetAwaiter().GetResult();
+    }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -129,11 +152,13 @@ return sum
 /// Benchmarks for calling C# functions from Lua.
 /// </summary>
 [MemoryDiagnoser]
+[ShortRunJob]
 public class FunctionCallBenchmarks
 {
     private LuaState _asyncLuaState = null!;
     private NLua.Lua _nLuaState = null!;
     private MoonSharp.Interpreter.Script _moonSharpScript = null!;
+    private LuaCSharp.LuaState _luaCSharpState = null!;
 
     [GlobalSetup]
     public void Setup()
@@ -153,12 +178,22 @@ public class FunctionCallBenchmarks
 
         _moonSharpScript = new MoonSharp.Interpreter.Script();
         _moonSharpScript.Globals["add"] = (Func<double, double, double>)AddCSharp;
+
+        _luaCSharpState = LuaCSharp.LuaState.Create();
+        _luaCSharpState.Environment["add"] = new LuaCSharp.LuaFunction((context, ct) =>
+        {
+            var a = context.GetArgument<double>(0);
+            var b = context.GetArgument<double>(1);
+            context.Return(a + b);
+            return new(1);
+        });
     }
 
     [GlobalCleanup]
     public void Cleanup()
     {
         _nLuaState?.Dispose();
+        _luaCSharpState?.Dispose();
     }
 
     public static double AddCSharp(double a, double b) => a + b;
@@ -180,6 +215,12 @@ public class FunctionCallBenchmarks
     {
         return _moonSharpScript.DoString("return add(10, 20)");
     }
+
+    [Benchmark]
+    public LuaCSharp.LuaValue[] LuaCSharp_CallCSharpFunction()
+    {
+        return _luaCSharpState.DoStringAsync("return add(10, 20)").GetAwaiter().GetResult();
+    }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -190,11 +231,13 @@ public class FunctionCallBenchmarks
 /// Benchmarks for table creation and manipulation.
 /// </summary>
 [MemoryDiagnoser]
+[ShortRunJob]
 public class TableBenchmarks
 {
     private LuaState _asyncLuaState = null!;
     private NLua.Lua _nLuaState = null!;
     private MoonSharp.Interpreter.Script _moonSharpScript = null!;
+    private LuaCSharp.LuaState _luaCSharpState = null!;
 
     private const string TableScript = @"
 local t = {}
@@ -214,12 +257,14 @@ return sum
         _asyncLuaState = new LuaState();
         _nLuaState = new NLua.Lua();
         _moonSharpScript = new MoonSharp.Interpreter.Script();
+        _luaCSharpState = LuaCSharp.LuaState.Create();
     }
 
     [GlobalCleanup]
     public void Cleanup()
     {
         _nLuaState?.Dispose();
+        _luaCSharpState?.Dispose();
     }
 
     [Benchmark]
@@ -239,6 +284,12 @@ return sum
     {
         return _moonSharpScript.DoString(TableScript);
     }
+
+    [Benchmark]
+    public LuaCSharp.LuaValue[] LuaCSharp_TableCreateAndSum()
+    {
+        return _luaCSharpState.DoStringAsync(TableScript).GetAwaiter().GetResult();
+    }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -249,6 +300,7 @@ return sum
 /// Benchmarks for creating and destroying Lua states.
 /// </summary>
 [MemoryDiagnoser]
+[ShortRunJob]
 public class StateLifecycleBenchmarks
 {
     [Benchmark]
@@ -270,6 +322,14 @@ public class StateLifecycleBenchmarks
     {
         return new MoonSharp.Interpreter.Script();
     }
+
+    [Benchmark]
+    public LuaCSharp.LuaState LuaCSharp_CreateState()
+    {
+        var state = LuaCSharp.LuaState.Create();
+        state.Dispose();
+        return state;
+    }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -280,6 +340,7 @@ public class StateLifecycleBenchmarks
 /// Benchmarks for async/await patterns — unique to AsyncLua.
 /// </summary>
 [MemoryDiagnoser]
+[ShortRunJob]
 public class ConcurrentBenchmarks
 {
     private LuaState _asyncLuaState = null!;

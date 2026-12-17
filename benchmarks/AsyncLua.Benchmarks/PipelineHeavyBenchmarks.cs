@@ -13,6 +13,7 @@ namespace AsyncLua.Benchmarks;
 /// with a heavier script (100k loop iterations).
 /// </summary>
 [MemoryDiagnoser]
+[ShortRunJob]
 public class PipelineHeavyBenchmarks
 {
     private AsyncLuaParser _parser = null!;
