@@ -635,6 +635,16 @@ namespace AsyncLua.Values
 		public string? TryToString() => TryToString(out var result) ? result : null;
 
 		/// <summary>
+		/// Attempts to read unwrapped value from userdata, if any.
+		/// </summary>
+		public object UnwrapUserData() => Type == LuaType.UserData ? AsUserDataUnsafe().Target : throw new InvalidOperationException($"Value is {TypeName}, not userdata.");
+
+		/// <summary>
+		/// Attempts to read unwrapped value from userdata, if any.
+		/// </summary>
+		public object? TryUnwrapUserData() => Type == LuaType.UserData ? AsUserDataUnsafe().Target : null;
+
+		/// <summary>
 		/// Attempts to read this value as a CLR value of type <typeparamref name="T"/>.
 		/// </summary>
 		/// <typeparam name="T">The CLR type to read.</typeparam>
