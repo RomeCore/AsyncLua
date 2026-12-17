@@ -24,7 +24,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 	{
 		var state = CreateState();
 		var result = state.Execute("return type(nil)");
-		Assert.Equal("nil", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("nil", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -32,8 +32,8 @@ public class BasicLibraryTests(ITestOutputHelper output)
 	{
 		var state = CreateState();
 		var result = state.Execute("return type(true), type(false)");
-		Assert.Equal("boolean", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Equal("boolean", Assert.IsType<LuaString>(result[1]).Value);
+		Assert.Equal("boolean", result[0].Str());
+		Assert.Equal("boolean", result[1].Str());
 	}
 
 	[Fact]
@@ -41,8 +41,8 @@ public class BasicLibraryTests(ITestOutputHelper output)
 	{
 		var state = CreateState();
 		var result = state.Execute("return type(42), type(3.14)");
-		Assert.Equal("number", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Equal("number", Assert.IsType<LuaString>(result[1]).Value);
+		Assert.Equal("number", result[0].Str());
+		Assert.Equal("number", result[1].Str());
 	}
 
 	[Fact]
@@ -50,7 +50,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 	{
 		var state = CreateState();
 		var result = state.Execute("return type('hello')");
-		Assert.Equal("string", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("string", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -58,7 +58,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 	{
 		var state = CreateState();
 		var result = state.Execute("return type({})");
-		Assert.Equal("table", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("table", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -66,7 +66,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 	{
 		var state = CreateState();
 		var result = state.Execute("return type(function() end)");
-		Assert.Equal("function", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("function", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -75,7 +75,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 		var state = CreateState();
 		var result = state.Execute(
 			"local co = coroutine.create(function() end); return type(co)");
-		Assert.Equal("thread", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("thread", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -83,7 +83,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 	{
 		var state = CreateState();
 		var result = state.Execute("return type()");
-		Assert.Equal("nil", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("nil", result.FirstValue().Str());
 	}
 
 	// ── tostring() ─────────────────────────────────────────────────
@@ -93,7 +93,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 	{
 		var state = CreateState();
 		var result = state.Execute("return tostring(nil)");
-		Assert.Equal("nil", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("nil", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -101,8 +101,8 @@ public class BasicLibraryTests(ITestOutputHelper output)
 	{
 		var state = CreateState();
 		var result = state.Execute("return tostring(42), tostring(3.14)");
-		Assert.Equal("42", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Equal("3.14", Assert.IsType<LuaString>(result[1]).Value);
+		Assert.Equal("42", result[0].Str());
+		Assert.Equal("3.14", result[1].Str());
 	}
 
 	[Fact]
@@ -110,7 +110,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 	{
 		var state = CreateState();
 		var result = state.Execute("return tostring('hello')");
-		Assert.Equal("hello", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("hello", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -118,8 +118,8 @@ public class BasicLibraryTests(ITestOutputHelper output)
 	{
 		var state = CreateState();
 		var result = state.Execute("return tostring(true), tostring(false)");
-		Assert.Equal("true", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Equal("false", Assert.IsType<LuaString>(result[1]).Value);
+		Assert.Equal("true", result[0].Str());
+		Assert.Equal("false", result[1].Str());
 	}
 
 	[Fact]
@@ -127,7 +127,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 	{
 		var state = CreateState();
 		var result = state.Execute("return tostring()");
-		Assert.Equal("nil", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("nil", result.FirstValue().Str());
 	}
 
 	// ── tonumber() ─────────────────────────────────────────────────
@@ -137,7 +137,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 	{
 		var state = CreateState();
 		var result = state.Execute("return tonumber(42)");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -145,7 +145,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 	{
 		var state = CreateState();
 		var result = state.Execute("return tonumber('3.14')");
-		Assert.Equal(3.14, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(3.14, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -154,7 +154,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 		// A failed conversion is a nil, not an error: `tonumber(x) or 0` has to stay a guard.
 		var state = CreateState();
 		var result = state.Execute("return tonumber('not_a_number')");
-		Assert.IsType<LuaNil>(result.First);
+		result.FirstValue().IsNilValue();
 	}
 
 	[Fact]
@@ -162,7 +162,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 	{
 		var state = CreateState();
 		var result = state.Execute("return tonumber(nil)");
-		Assert.IsType<LuaNil>(result.First);
+		result.FirstValue().IsNilValue();
 	}
 
 	[Fact]
@@ -179,7 +179,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 	{
 		var state = CreateState();
 		var result = state.Execute("return is_async(async function() end)");
-		Assert.Equal(LuaBoolean.True, Assert.IsType<LuaBoolean>(result.First));
+		Assert.Equal(LuaValue.True, result.FirstValue().Bool());
 	}
 
 	[Fact]
@@ -187,25 +187,25 @@ public class BasicLibraryTests(ITestOutputHelper output)
 	{
 		var state = CreateState();
 		var result = state.Execute("return is_async(function() end)");
-		Assert.Equal(LuaBoolean.False, Assert.IsType<LuaBoolean>(result.First));
+		Assert.Equal(LuaValue.False, result.FirstValue().Bool());
 	}
 
 	[Fact]
 	public void IsAsync_AsyncCallbackFunction_ReturnsTrue()
 	{
 		var state = CreateState();
-		state.SetGlobal("func", new LuaCallbackFunction((ctx, args) => new LuaTuple(LuaNil.Instance), isAsync: true));
+		state.SetGlobal("func", new LuaCallbackFunction((ctx, args) => [LuaValue.Nil], isAsync: true));
 		var result = state.Execute("return is_async(func)");
-		Assert.Equal(LuaBoolean.True, Assert.IsType<LuaBoolean>(result.First));
+		Assert.Equal(LuaValue.True, result.FirstValue().Bool());
 	}
 
 	[Fact]
 	public void IsAsync_SyncCallbackFunction_ReturnsFalse()
 	{
 		var state = CreateState();
-		state.SetGlobal("func", new LuaCallbackFunction((ctx, args) => new LuaTuple(LuaNil.Instance), isAsync: false));
+		state.SetGlobal("func", new LuaCallbackFunction((ctx, args) => [LuaValue.Nil], isAsync: false));
 		var result = state.Execute("return is_async(func)");
-		Assert.Equal(LuaBoolean.False, Assert.IsType<LuaBoolean>(result.First));
+		Assert.Equal(LuaValue.False, result.FirstValue().Bool());
 	}
 
 	[Fact]
@@ -213,7 +213,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 	{
 		var state = CreateState();
 		var result = state.Execute("return is_async(42)");
-		Assert.IsType<LuaNil>(result.First);
+		result.FirstValue().IsNilValue();
 	}
 
 	// ── assert() ───────────────────────────────────────────────────
@@ -223,7 +223,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 	{
 		var state = CreateState();
 		var result = state.Execute("return assert(true, 'msg')");
-		Assert.Equal(LuaBoolean.True, result[0]);
+		Assert.Equal(LuaValue.True, result[0]);
 	}
 
 	[Fact]
@@ -231,7 +231,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 	{
 		var state = CreateState();
 		var result = state.Execute("return assert(42)");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result[0]).Value);
+		Assert.Equal(42.0, result[0].Number());
 	}
 
 	[Fact]
@@ -268,10 +268,10 @@ public class BasicLibraryTests(ITestOutputHelper output)
 	{
 		var state = CreateState();
 		var result = state.Execute("return select(2, 'a', 'b', 'c', 'd')");
-		Assert.Equal(3, result.Count);
-		Assert.Equal("b", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Equal("c", Assert.IsType<LuaString>(result[1]).Value);
-		Assert.Equal("d", Assert.IsType<LuaString>(result[2]).Value);
+		Assert.Equal(3, result.Length);
+		Assert.Equal("b", result[0].Str());
+		Assert.Equal("c", result[1].Str());
+		Assert.Equal("d", result[2].Str());
 	}
 
 	[Fact]
@@ -279,7 +279,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 	{
 		var state = CreateState();
 		var result = state.Execute("return select('#', 'a', 'b', 'c')");
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(3.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -296,7 +296,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 		var state = CreateState();
 		var result = state.Execute("return select(-1, 10, 20, 30)");
 		Assert.Single(result);
-		Assert.Equal(30.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(30.0, result.FirstValue().Number());
 	}
 
 	// ── next() ─────────────────────────────────────────────────────
@@ -307,7 +307,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 		var state = CreateState();
 		var result = state.Execute("return next({})");
 		// Our implementation returns a single nil for empty tables.
-		Assert.IsType<LuaNil>(result.First);
+		result.FirstValue().IsNilValue();
 	}
 
 	[Fact]
@@ -316,9 +316,9 @@ public class BasicLibraryTests(ITestOutputHelper output)
 		var state = CreateState();
 		var result = state.Execute(
 			"local t = { a = 1, b = 2 }; return next(t)");
-		Assert.True(result.Count >= 2);
-		Assert.IsAssignableFrom<LuaString>(result[0]);
-		Assert.IsType<LuaNumber>(result[1]);
+		Assert.True(result.Length >= 2);
+		Assert.Equal(LuaType.String, result[0].Type);
+		result[1].Number();
 	}
 
 	[Fact]
@@ -331,7 +331,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 			local k2, v2 = next(t, k1)
 			return k2 ~= nil and v2 ~= nil and 1 or 0
 		");
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(1.0, result.FirstValue().Number());
 	}
 
 	// ── ipairs() ───────────────────────────────────────────────────
@@ -348,7 +348,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 			end
 			return sum
 		");
-		Assert.Equal(100.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(100.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -362,7 +362,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 			end
 			return count
 		");
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(0.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -377,7 +377,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 			end
 			return count
 		");
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(2.0, result.FirstValue().Number());
 	}
 
 	// ── pairs() ────────────────────────────────────────────────────
@@ -396,8 +396,8 @@ public class BasicLibraryTests(ITestOutputHelper output)
 			end
 			return count, sum
 		");
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(6.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(3.0, result[0].Number());
+		Assert.Equal(6.0, result[1].Number());
 	}
 
 	[Fact]
@@ -411,7 +411,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 			end
 			return count
 		");
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(0.0, result.FirstValue().Number());
 	}
 
 	// ── error() ────────────────────────────────────────────────────
@@ -423,7 +423,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 		var state = CreateState();
 		var ex = Assert.Throws<LuaRuntimeException>(() =>
 			state.Execute("error()"));
-		Assert.IsType<LuaNil>(ex.ErrorValue);
+		ex.ErrorValue.IsNilValue();
 	}
 
 	[Fact]
@@ -447,7 +447,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 				return 'caught: ' .. e
 			end
 		");
-		Assert.Equal("caught: caught me", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("caught: caught me", result.FirstValue().Str());
 	}
 
 	// ── load ───────────────────────────────────────────────────────
@@ -460,7 +460,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 			local fn = load('return 2 + 3')
 			return fn()
 		");
-		Assert.Equal(5.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(5.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -471,8 +471,8 @@ public class BasicLibraryTests(ITestOutputHelper output)
 			local fn, err = load('syntax error {{{')
 			return fn, err
 		");
-		Assert.IsType<LuaNil>(result[0]);
-		Assert.IsType<LuaString>(result[1]);
+		result[0].IsNilValue();
+		result[1].Str();
 	}
 
 	[Fact]
@@ -485,7 +485,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 			local fn = load(data)
 			return fn(10, 20)
 		");
-		Assert.Equal(30.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(30.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -497,7 +497,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 			local fn = load('return x', nil, 't', env)
 			return fn()
 		");
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(10.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -509,7 +509,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 			local fn = load('return 1', 'my_custom_source.lua')
 			return fn()
 		");
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(1.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -520,8 +520,8 @@ public class BasicLibraryTests(ITestOutputHelper output)
 			local fn, err = load('return 1', nil, 'b')
 			return fn, err
 		");
-		Assert.IsType<LuaNil>(result[0]);
-		Assert.Contains("mode is 'b'", Assert.IsType<LuaString>(result[1]).Value);
+		result[0].IsNilValue();
+		Assert.Contains("mode is 'b'", result[1].Str());
 	}
 
 	[Fact]
@@ -529,8 +529,8 @@ public class BasicLibraryTests(ITestOutputHelper output)
 	{
 		var state = CreateState();
 		var result = state.Execute("return load()");
-		Assert.IsType<LuaNil>(result[0]);
-		Assert.IsType<LuaString>(result[1]);
+		result[0].IsNilValue();
+		result[1].Str();
 	}
 
 	[Fact]
@@ -548,7 +548,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 			local fn = load(reader)
 			return fn()
 		");
-		Assert.Equal(5.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(5.0, result.FirstValue().Number());
 	}
 
 	// ── dostring ───────────────────────────────────────────────────
@@ -558,7 +558,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 	{
 		var state = CreateState();
 		var result = state.Execute("return dostring('return 1 + 2')");
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(3.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -569,7 +569,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 			dostring('x = 42')
 			return x
 		");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -607,7 +607,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 			setfenv(f, env)
 			return f()
 		");
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(10.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -623,7 +623,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 			local got = getfenv(f)
 			return got.x
 		");
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(10.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -636,7 +636,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 			_setfenv(0, env)
 			return x
 		");
-		Assert.Equal(20.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(20.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -651,7 +651,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 			local got = _getfenv(0)
 			return got.x
 		");
-		Assert.Equal(30.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(30.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -662,7 +662,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 			local env = getfenv()
 			return env._G ~= nil
 		");
-		Assert.Equal(LuaBoolean.True, result[0]);
+		Assert.Equal(LuaValue.True, result[0]);
 	}
 
 	[Fact]
@@ -682,7 +682,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 			_ENV = { x = 42 }
 			return x
 		");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -693,7 +693,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 			local env = _ENV
 			return env._G ~= nil
 		");
-		Assert.Equal(LuaBoolean.True, result[0]);
+		Assert.Equal(LuaValue.True, result[0]);
 	}
 
 	[Fact]
@@ -707,7 +707,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 			end
 			return f()
 		");
-		Assert.Equal(99.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(99.0, result.FirstValue().Number());
 	}
 
 	// ── other utilities ─────────────────────────────────────────────
@@ -719,7 +719,7 @@ public class BasicLibraryTests(ITestOutputHelper output)
 		var result = state.Execute(@"
 			return _VERSION
 		");
-		var str = Assert.IsType<LuaString>(result.First).Value;
+		var str = result.FirstValue().Str();
 		output.WriteLine(str);
 		var regex = new Regex(@"^AsyncLua \d+\.\d+(\.\d+(\.\d+)?)?$");
 		Assert.Matches(regex, str);

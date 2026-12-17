@@ -19,13 +19,13 @@ public class CancellationTests
 			new LuaCallbackFunction.AsyncCallbackDelegate(async (ctx, args) =>
 			{
 				await Task.Delay(TimeSpan.FromSeconds(5));
-				return LuaTuple.Empty;
+				return [];
 			}), "slow"));
 
 		return state;
 	}
 
-	private static string Text(LuaValue value) => Assert.IsType<LuaString>(value).Value;
+	private static string Text(LuaValue value) => value.Str();
 
 	// ── A pending await is interrupted ──────────────────────────────
 
@@ -132,9 +132,9 @@ public class CancellationTests
 			return v1, v2, final
 			""", null, null, cts.Token);
 
-		Assert.Equal(3, result.Count);
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(3, result.Length);
+		Assert.Equal(1.0, result[0].Number());
+		Assert.Equal(2.0, result[1].Number());
 		Assert.Equal("done", Text(result[2]));
 	}
 }

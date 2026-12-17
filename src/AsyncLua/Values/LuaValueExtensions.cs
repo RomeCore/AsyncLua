@@ -40,7 +40,7 @@ namespace AsyncLua.Values
 		public static LuaTable DeepClone(this LuaTable table, Dictionary<LuaValue, LuaValue>? visited)
 		{
 			if (visited is not null && visited.TryGetValue(table, out var clone))
-				return (LuaTable)clone;
+				return clone.AsTable();
 			var result = new LuaTable();
 			if (visited is not null)
 				visited[table] = result;
@@ -72,38 +72,23 @@ namespace AsyncLua.Values
 			if (visited is not null && visited.TryGetValue(value, out var clone))
 				return clone;
 
-			switch (value)
+			switch (value.Type)
 			{
-				case LuaNil:
-					return LuaNil.Instance;
-				case LuaBoolean boolean:
-					return boolean;
-				// Literal types (nil and boolean) cannot have metatables, but other can
-				case LuaNumber number:
-					var numberClone = new LuaNumber(number.Value);
-					if (visited is not null)
-						visited[value] = numberClone;
-					numberClone.Metatable = value.Metatable?.DeepClone(visited);
-					return numberClone;
-				case LuaString str:
-					var strClone = new LuaString(str.Value);
-					if (visited is not null)
-						visited[value] = strClone;
-					strClone.Metatable = value.Metatable?.DeepClone(visited);
-					return strClone;
-				case LuaTable table:
+				// Literal types (nil, boolean, number and string) carry no mutable state.
+				case LuaType.Nil:
+				case LuaType.Boolean:
+				case LuaType.Number:
+				case LuaType.String:
+					return value;
+				case LuaType.Table:
+					value.TryGetTable(out var table);
 					return table.DeepClone(visited);
-				case LuaTuple tuple:
-					var tupleClone = new LuaTuple(tuple.ToArray());
-					if (visited is not null)
-						visited[value] = tupleClone;
-					tupleClone.Metatable = value.Metatable?.DeepClone(visited);
-					return tupleClone;
-				case LuaUserData userData:
+				case LuaType.UserData:
+					value.TryGetUserData(out var userData);
 					var userDataClone = new LuaUserData(userData.Target, userData.UserDataTypeName);
 					if (visited is not null)
 						visited[value] = userDataClone;
-					userDataClone.Metatable = value.Metatable?.DeepClone(visited);
+					userDataClone.Metatable = userData.Metatable?.DeepClone(visited);
 					return userDataClone;
 				// Pass-through Task and Thread, they are complex to clone and not very useful in most cases
 				default:
@@ -126,8 +111,8 @@ namespace AsyncLua.Values
 			for (int i = 0; i < parts.Length; i++)
 			{
 				var part = parts[i];
-				var partStr = new LuaString(part);
-				if (table.TryGetValue(partStr, out var value) && value is LuaTable next)
+				var partStr = new LuaValue(part);
+				if (table.TryGetValue(partStr, out var value) && value.TryGetTable(out var next))
 				{
 					table = next;
 				}
@@ -186,7 +171,7 @@ namespace AsyncLua.Values
 			{
 				var existingValue = result.Get(kvp.Key);
 
-				if (existingValue is LuaTable existingTable && kvp.Value is LuaTable newValueTable)
+				if (existingValue.TryGetTable(out var existingTable) && kvp.Value.TryGetTable(out var newValueTable))
 				{
 					result.Set(kvp.Key, existingTable.DeepMergeWith(newValueTable, visited));
 				}
@@ -203,15 +188,18 @@ namespace AsyncLua.Values
 		/// Creates a snapshot of the current Lua state, including all global variables and tables.
 		/// Useful for concurrent execution.
 		/// </summary>
-		/// <param name="script">The Lua state to take a snapshot of.</param>
 		/// <returns>A new Lua script that is a snapshot of the original.</returns>
 		public static LuaState CreateSnapshot(this LuaState state)
 		{
 			var snapshotLua = new LuaState(state.Globals, state.Parser,
 				state.CompilerSettings.Clone(), state.InterpreterSettings.Clone());
 
-			foreach (var kvp in state.TypeMetatables)
-				snapshotLua.TypeMetatables[kvp.Key] = kvp.Value.DeepClone();
+			for (int i = 0; i < state.TypeMetatables.Length; i++)
+			{
+				var metatable = state.TypeMetatables[i];
+				if (metatable is not null)
+					snapshotLua.TypeMetatables[i] = metatable.DeepClone();
+			}
 
 			return snapshotLua;
 		}

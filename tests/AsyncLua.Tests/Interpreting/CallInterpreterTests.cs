@@ -27,7 +27,7 @@ public class CallInterpreterTests
 	{
 		// Register a function that doubles its argument.
 		var doubleFunc = LuaCallbackFunction.From(
-			args => new LuaNumber(((LuaNumber)args[0]).Value * 2));
+			args => new LuaValue(args[0].Number() * 2));
 
 		// R[0] = doubleFunc, R[1] = 21; CALL R0, 1 arg, 1 result; return R0
 		var proto = MakeProto(new[]
@@ -36,10 +36,10 @@ public class CallInterpreterTests
             new Instruction(OpCode.MOVE, a: 1, b: 1, c: 0, flags: OpFlags.KB),  // R[1] = 21
             new Instruction(OpCode.CALL, a: 0, b: 1, c: 1, flags: OpFlags.None), // call R0(R1) → 1 result
             new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 2, constants: new LuaValue[] { doubleFunc, new LuaNumber(21) });
+		}, maxRegSize: 2, constants: new LuaValue[] { doubleFunc, new LuaValue(21) });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -47,7 +47,7 @@ public class CallInterpreterTests
 	{
 		// add(a, b) = a + b
 		var addFunc = LuaCallbackFunction.From(
-			args => new LuaNumber(((LuaNumber)args[0]).Value + ((LuaNumber)args[1]).Value));
+			args => new LuaValue(args[0].Number() + args[1].Number()));
 
 		// R[0] = addFunc, R[1] = 10, R[2] = 32; CALL R0, 2 args, 1 result; return R0
 		var proto = MakeProto(new[]
@@ -57,17 +57,17 @@ public class CallInterpreterTests
 			new Instruction(OpCode.MOVE, a: 2, b: 2, c: 0, flags: OpFlags.KB),
 			new Instruction(OpCode.CALL, a: 0, b: 2, c: 1, flags: OpFlags.None),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 3, constants: new LuaValue[] { addFunc, new LuaNumber(10), new LuaNumber(32) });
+		}, maxRegSize: 3, constants: new LuaValue[] { addFunc, new LuaValue(10), new LuaValue(32) });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
 	public void Call_CallbackReturningNil_ReturnsNil()
 	{
 		var noop = LuaCallbackFunction.From(
-			_ => LuaNil.Instance);
+			_ => LuaValue.Nil);
 
 		var proto = MakeProto(new[]
 		{
@@ -77,7 +77,7 @@ public class CallInterpreterTests
 		}, maxRegSize: 1, constants: new LuaValue[] { noop });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.IsType<LuaNil>(result.First);
+		result.FirstValue().IsNilValue();
 	}
 
 	[Fact]
@@ -89,7 +89,7 @@ public class CallInterpreterTests
 			new Instruction(OpCode.MOVE, a: 0, b: 0, c: 0, flags: OpFlags.KB),
 			new Instruction(OpCode.CALL, a: 0, b: 0, c: 0, flags: OpFlags.None),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaNumber(42) });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue(42) });
 
 		Assert.Throws<LuaRuntimeException>(() => AsyncLuaInterpreter.Call(proto, Context()));
 	}
@@ -116,10 +116,10 @@ public class CallInterpreterTests
             new Instruction(OpCode.MOVE, a: 2, b: 2, c: 0, flags: OpFlags.KB),  // R[2] = 32
             new Instruction(OpCode.CALL, a: 0, b: 2, c: 1, flags: OpFlags.None), // call inner
             new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 3, constants: new LuaValue[] { innerFunc, new LuaNumber(10), new LuaNumber(32) });
+		}, maxRegSize: 3, constants: new LuaValue[] { innerFunc, new LuaValue(10), new LuaValue(32) });
 
 		var result = AsyncLuaInterpreter.Call(outerProto, Context());
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -130,7 +130,7 @@ public class CallInterpreterTests
 		{
 			new Instruction(OpCode.MOVE, a: 0, b: 0, c: 0, flags: OpFlags.KB), // R[0] = 42
             new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaNumber(42) });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue(42) });
 
 		// Level 2: calls level3 and returns its result
 		var level2 = MakeProto(new[]
@@ -152,7 +152,7 @@ public class CallInterpreterTests
 		}, maxRegSize: 1, constants: new LuaValue[] { level2Func, level3Func });
 
 		var result = AsyncLuaInterpreter.Call(level1, Context());
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -162,7 +162,7 @@ public class CallInterpreterTests
 			async args =>
 			{
 				await Task.Delay(10);
-				return new LuaNumber(((LuaNumber)args[0]).Value * 3);
+				return new LuaValue(args[0].Number() * 3);
 			});
 
 		// CALL asyncFunc(14) → stores LuaTask in R[0]; AWAIT R[0] → stores result; return R[0]
@@ -173,10 +173,10 @@ public class CallInterpreterTests
             new Instruction(OpCode.CALL, a: 0, b: 1, c: 1, flags: OpFlags.None), // R[0] = LuaTask (non-blocking)
             new Instruction(OpCode.AWAIT, a: 0, b: 0, c: 1, flags: OpFlags.None), // await R[0] → R[0] = 42
             new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 2, constants: new LuaValue[] { asyncFunc, new LuaNumber(14) });
+		}, maxRegSize: 2, constants: new LuaValue[] { asyncFunc, new LuaValue(14) });
 
 		var result = await AsyncLuaInterpreter.CallAsync(proto, Context());
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	// ── CALL edge cases ────────────────────────────────────────────────
@@ -185,7 +185,7 @@ public class CallInterpreterTests
 	public void Call_ZeroArgs_Works()
 	{
 		// Function that returns 42, called with 0 args.
-		var func = LuaCallbackFunction.From(_ => new LuaNumber(42));
+		var func = LuaCallbackFunction.From(_ => new LuaValue(42));
 		var proto = MakeProto(new[]
 		{
 			new Instruction(OpCode.MOVE, a: 0, b: 0, c: 0, flags: OpFlags.KB),
@@ -194,7 +194,7 @@ public class CallInterpreterTests
 		}, maxRegSize: 1, constants: new LuaValue[] { func });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -202,7 +202,7 @@ public class CallInterpreterTests
 	{
 		// C=0 in CALL means "accept all results" (Lua multiple-return convention).
 		// The function returns 42, so R[0] should be overwritten with the result.
-		var func = LuaCallbackFunction.From(_ => new LuaNumber(42));
+		var func = LuaCallbackFunction.From(_ => new LuaValue(42));
 		var proto = MakeProto(new[]
 		{
 			new Instruction(OpCode.MOVE, a: 0, b: 0, c: 0, flags: OpFlags.KB),
@@ -211,8 +211,8 @@ public class CallInterpreterTests
 		}, maxRegSize: 1, constants: new LuaValue[] { func });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.IsType<LuaNumber>(result.First);
-		Assert.Equal(42.0, ((LuaNumber)result.First).Value);
+		result.FirstValue().Number();
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -220,7 +220,7 @@ public class CallInterpreterTests
 	{
 		// Function returns 3 values, caller expects 1 — only first is kept.
 		var func = LuaCallbackFunction.From(
-			_ => new LuaTuple(new LuaNumber(10), new LuaNumber(20), new LuaNumber(30)));
+			_ => [new LuaValue(10), new LuaValue(20), new LuaValue(30)]);
 		var proto = MakeProto(new[]
 		{
 			new Instruction(OpCode.MOVE, a: 0, b: 0, c: 0, flags: OpFlags.KB),
@@ -229,7 +229,7 @@ public class CallInterpreterTests
 		}, maxRegSize: 1, constants: new LuaValue[] { func });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(10.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -237,7 +237,7 @@ public class CallInterpreterTests
 	{
 		// Function returns 1 value, caller expects 3 — rest are nil.
 		var func = LuaCallbackFunction.From(
-			_ => new LuaTuple(new LuaNumber(42)));
+			_ => [new LuaValue(42)]);
 		var proto = MakeProto(new[]
 		{
 			new Instruction(OpCode.MOVE, a: 0, b: 0, c: 0, flags: OpFlags.KB),
@@ -248,14 +248,14 @@ public class CallInterpreterTests
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
 		// 3rd result is nil (padded).
-		Assert.IsType<LuaNil>(result.First);
+		result.FirstValue().IsNilValue();
 	}
 
 	[Fact]
 	public void Call_FunctionThrows_PropagatesToCaller()
 	{
-		var throwing = LuaCallbackFunction.From(
-			_ => throw new LuaRuntimeException("inside callback"));
+		var throwing = new LuaCallbackFunction(
+			(LuaCallbackFunction.CallbackDelegate)((ctx, args) => throw new LuaRuntimeException("inside callback")), "throwing");
 
 		var proto = MakeProto(new[]
 		{

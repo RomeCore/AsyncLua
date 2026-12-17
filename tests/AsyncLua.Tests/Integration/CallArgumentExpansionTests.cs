@@ -15,19 +15,19 @@ public class CallArgumentExpansionTests
 		var state = new LuaState().LoadDefaultLibraries();
 
 		// echo(...) hands every argument back as a result.
-		state.SetGlobal("echo", new LuaCallbackFunction((ctx, args) => new LuaTuple(args), "echo"));
+		state.SetGlobal("echo", new LuaCallbackFunction((ctx, args) => args, "echo"));
 
 		// count(...) reports how many arguments it received.
 		state.SetGlobal("count", new LuaCallbackFunction(
-			(ctx, args) => new LuaTuple(new LuaNumber(args.Length)), "count"));
+			(ctx, args) => [new LuaValue(args.Length)], "count"));
 
 		// nothing() returns no values at all.
-		state.SetGlobal("nothing", new LuaCallbackFunction((ctx, args) => LuaTuple.Empty, "nothing"));
+		state.SetGlobal("nothing", new LuaCallbackFunction((ctx, args) => [], "nothing"));
 
 		return state;
 	}
 
-	private static int Number(LuaTuple tuple) => (int)Assert.IsType<LuaNumber>(tuple[0]).Value;
+	private static int Number(LuaValue[] tuple) => (int)tuple[0].Number();
 
 	// ── Trailing call in an argument list ───────────────────────────
 
@@ -160,9 +160,9 @@ public class CallArgumentExpansionTests
 			return a, b
 			""");
 
-		Assert.Equal(2, result.Count);
-		Assert.Equal(3, (int)Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(1, (int)Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(2, result.Length);
+		Assert.Equal(3, (int)result[0].Number());
+		Assert.Equal(1, (int)result[1].Number());
 	}
 
 	// ── The real-world shapes that used to collapse ─────────────────
@@ -173,7 +173,7 @@ public class CallArgumentExpansionTests
 		var state = CreateState();
 		var result = state.Execute("""return string.format("%s-%s-%s", echo(1, 2, 3))""");
 
-		Assert.Equal("1-2-3", Assert.IsType<LuaString>(result[0]).Value);
+		Assert.Equal("1-2-3", result[0].Str());
 	}
 
 	[Fact]

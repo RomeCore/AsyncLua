@@ -43,14 +43,14 @@ public class ControlFlowInterpreterTests
             new Instruction(OpCode.RETURN,  a: 3, b: 1, c: 0, flags: OpFlags.None),                   // return sum
         }, maxRegSize: 4, constants: new LuaValue[]
 		{
-			new LuaNumber(1),  // K[0] = start
-            new LuaNumber(5),  // K[1] = limit
-            new LuaNumber(1),  // K[2] = step
-            new LuaNumber(0),  // K[3] = sum init
+			new LuaValue(1),  // K[0] = start
+            new LuaValue(5),  // K[1] = limit
+            new LuaValue(1),  // K[2] = step
+            new LuaValue(0),  // K[3] = sum init
         });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(15.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(15.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -69,14 +69,14 @@ public class ControlFlowInterpreterTests
 			new Instruction(OpCode.RETURN,  a: 3, b: 1, c: 0, flags: OpFlags.None),
 		}, maxRegSize: 4, constants: new LuaValue[]
 		{
-			new LuaNumber(5),   // K[0]
-            new LuaNumber(1),   // K[1]
-            new LuaNumber(-1),  // K[2]
-            new LuaNumber(0),   // K[3]
+			new LuaValue(5),   // K[0]
+            new LuaValue(1),   // K[1]
+            new LuaValue(-1),  // K[2]
+            new LuaValue(0),   // K[3]
         });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(15.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(15.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -95,14 +95,14 @@ public class ControlFlowInterpreterTests
 			new Instruction(OpCode.RETURN,  a: 3, b: 1, c: 0, flags: OpFlags.None),
 		}, maxRegSize: 4, constants: new LuaValue[]
 		{
-			new LuaNumber(5),   // K[0]
-            new LuaNumber(1),   // K[1]
-            new LuaNumber(1),   // K[2]
-            new LuaNumber(0),   // K[3]
+			new LuaValue(5),   // K[0]
+            new LuaValue(1),   // K[1]
+            new LuaValue(1),   // K[2]
+            new LuaValue(0),   // K[3]
         });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(0.0, result.FirstValue().Number());
 	}
 
 	// ── TFORCALL + TFORLOOP (generic for-in) ──────────────────────────
@@ -122,13 +122,13 @@ public class ControlFlowInterpreterTests
 
 		var iteratorFunc = LuaCallbackFunction.From(args =>
 		{
-			double limit = ((LuaNumber)args[0]).Value;
-			double prev = ((LuaNumber)args[1]).Value;
+			double limit = args[0].Number();
+			double prev = args[1].Number();
 			double next = prev + 1;
 			if (next <= limit)
-				return new LuaTuple(new LuaValue[] { new LuaNumber(next) });
+				return [new LuaValue(next)];
 			else
-				return new LuaTuple(LuaNil.Instance);
+				return [LuaValue.Nil];
 		});
 
 		var proto = MakeProto(new[]
@@ -158,12 +158,12 @@ public class ControlFlowInterpreterTests
 		}, maxRegSize: 7, constants: new LuaValue[]
 		{
 			iteratorFunc,       // K[0]
-            new LuaNumber(5),   // K[1]
-            new LuaNumber(0),   // K[2]
+            new LuaValue(5),   // K[1]
+            new LuaValue(0),   // K[2]
         });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(15.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(15.0, result.FirstValue().Number());
 	}
 
 	// ── VARARG ────────────────────────────────────────────────────────
@@ -199,14 +199,14 @@ public class ControlFlowInterpreterTests
             new Instruction(OpCode.RETURN,  a: 0, b: 1, c: 0, flags: OpFlags.None),
 		}, maxRegSize: 5, constants: new LuaValue[]
 		{
-			new LuaNumber(10),  // K[0]
-            new LuaNumber(20),  // K[1]
-            new LuaNumber(30),  // K[2]
-            new LuaNumber(40),  // K[3]
+			new LuaValue(10),  // K[0]
+            new LuaValue(20),  // K[1]
+            new LuaValue(30),  // K[2]
+            new LuaValue(40),  // K[3]
         }, innerPrototypes: new[] { innerProto });
 
 		var result = AsyncLuaInterpreter.Call(outerProto, Context());
-		Assert.Equal(20.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(20.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -236,11 +236,11 @@ public class ControlFlowInterpreterTests
             new Instruction(OpCode.RETURN,  a: 0, b: 1, c: 0, flags: OpFlags.None),
 		}, maxRegSize: 2, constants: new LuaValue[]
 		{
-			new LuaNumber(1),   // K[0]
+			new LuaValue(1),   // K[0]
         }, innerPrototypes: new[] { innerProto });
 
 		var result = AsyncLuaInterpreter.Call(outerProto, Context());
-		Assert.IsType<LuaNil>(result.First);
+		result.FirstValue().IsNilValue();
 	}
 
 	[Fact]
@@ -272,12 +272,12 @@ public class ControlFlowInterpreterTests
             new Instruction(OpCode.RETURN,  a: 0, b: 1, c: 0, flags: OpFlags.None),
 		}, maxRegSize: 4, constants: new LuaValue[]
 		{
-			new LuaNumber(10),  // K[0]
-            new LuaNumber(20),  // K[1]
-            new LuaNumber(30),  // K[2]
+			new LuaValue(10),  // K[0]
+            new LuaValue(20),  // K[1]
+            new LuaValue(30),  // K[2]
         }, innerPrototypes: new[] { innerProto });
 
 		var result = AsyncLuaInterpreter.Call(outerProto, Context());
-		Assert.Equal(20.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(20.0, result.FirstValue().Number());
 	}
 }

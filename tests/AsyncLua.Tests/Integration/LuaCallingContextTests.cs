@@ -13,12 +13,12 @@ public class LuaCallingContextTests
 	{
 		var state = new LuaState();
 		var environment = new LuaTable();
-		environment.Set("seeded", new LuaNumber(41));
+		environment.Set("seeded", new LuaValue(41));
 		var context = state.CreateContext(environment);
 
 		var result = context.Execute("return seeded + 1");
 
-		Assert.Equal(42d, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42d, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -28,7 +28,7 @@ public class LuaCallingContextTests
 
 		context.Execute("answer = 7");
 
-		Assert.True(context.Globals.ContainsKey(new LuaString("answer")));
+		Assert.True(context.Globals.ContainsKey(new LuaValue("answer")));
 		Assert.Equal(7d, context.Globals.Get("answer").TryToNumber()!.Value);
 	}
 
@@ -41,7 +41,7 @@ public class LuaCallingContextTests
 			async function compute() return 5 end
 			return await compute()");
 
-		Assert.Equal(5d, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(5d, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -52,7 +52,7 @@ public class LuaCallingContextTests
 		var compiled = context.Compile("return 1 + 2");
 
 		Assert.Same(context, compiled.Context);
-		Assert.Equal(3d, Assert.IsType<LuaNumber>(compiled.Execute().First).Value);
+		Assert.Equal(3d, compiled.Execute().FirstValue().Number());
 	}
 
 	[Fact]
@@ -60,11 +60,11 @@ public class LuaCallingContextTests
 	{
 		var context = new LuaState().CreateContext();
 		context.Execute("function add(a, b) return a + b end");
-		var function = Assert.IsAssignableFrom<LuaFunction>(context.Globals.Get("add"));
+		var function = context.Globals.Get("add").Function();
 
-		var result = context.Call(function, new LuaNumber(20), new LuaNumber(22));
+		var result = context.Call(function, new LuaValue(20), new LuaValue(22));
 
-		Assert.Equal(42d, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42d, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -72,11 +72,11 @@ public class LuaCallingContextTests
 	{
 		var context = new LuaState().CreateContext();
 		context.Execute("async function compute() return 99 end");
-		var function = Assert.IsAssignableFrom<LuaFunction>(context.Globals.Get("compute"));
+		var function = context.Globals.Get("compute").Function();
 
 		var result = await context.CallAsync(function);
 
-		Assert.Equal(99d, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(99d, result.FirstValue().Number());
 	}
 
 	[Fact]

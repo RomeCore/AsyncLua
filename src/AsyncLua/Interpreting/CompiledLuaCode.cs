@@ -44,19 +44,19 @@ namespace AsyncLua.Interpreting
 		}
 
 		/// <summary>
-		/// Executes the compiled code and returns the result as a Lua tuple.
+		/// Executes the compiled code and returns its result values.
 		/// </summary>
-		/// <returns>The result of executing the compiled code as a Lua tuple.</returns>
-		public LuaTuple Execute()
+		/// <returns>The values returned by the compiled code.</returns>
+		public LuaValue[] Execute()
 		{
 			return AsyncLuaInterpreter.Call(Prototype, Context);
 		}
 
 		/// <summary>
-		/// Executes the compiled code asynchronously and returns the result as a Lua tuple.
+		/// Executes the compiled code asynchronously and returns its result values.
 		/// </summary>
-		/// <returns>The result of executing the compiled code asynchronously as a Lua tuple.</returns>
-		public Task<LuaTuple> ExecuteAsync()
+		/// <returns>The values returned by the compiled code.</returns>
+		public Task<LuaValue[]> ExecuteAsync()
 		{
 			return AsyncLuaInterpreter.CallAsync(Prototype, Context);
 		}

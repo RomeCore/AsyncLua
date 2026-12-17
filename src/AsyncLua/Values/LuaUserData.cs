@@ -4,13 +4,13 @@ using System.Runtime.CompilerServices;
 namespace AsyncLua.Values
 {
 	/// <summary>
-	/// Represents a Lua <c>userdata</c> type — a wrapper around an arbitrary .NET object.
+	/// Represents a Lua <c>userdata</c> type - a wrapper around an arbitrary .NET object.
 	/// </summary>
 	/// <remarks>
 	/// <para>
 	/// <see cref="LuaUserData"/> holds a reference to any .NET object and exposes it to the
 	/// Lua runtime. Behaviour such as indexing, method calls, and operators is provided
-	/// exclusively through the value's <see cref="LuaValue.Metatable"/> (e.g. <c>__index</c>,
+	/// exclusively through the value's <see cref="LuaObject.Metatable"/> (e.g. <c>__index</c>,
 	/// <c>__call</c>, <c>__add</c>). Without a metatable, a userdata value is opaque and
 	/// supports only identity comparison and truth testing.
 	/// </para>
@@ -24,7 +24,7 @@ namespace AsyncLua.Values
 	/// standard Lua semantics for userdata.
 	/// </para>
 	/// </remarks>
-	public sealed class LuaUserData : LuaValue
+	public sealed class LuaUserData : LuaObject
 	{
 		/// <summary>
 		/// Gets the underlying .NET object wrapped by this userdata.
@@ -64,23 +64,19 @@ namespace AsyncLua.Values
 		public override string ToString() => $"userdata: {UserDataTypeName}";
 
 		/// <summary>
-		/// Compares this userdata to another <see cref="LuaValue"/> by reference identity.
+		/// Compares this userdata by the identity of the wrapped object.
 		/// </summary>
-		/// <param name="other">The other value to compare with.</param>
+		/// <param name="obj">The object to compare with.</param>
 		/// <returns>
-		/// <see langword="true"/> if <paramref name="other"/> is a <see cref="LuaUserData"/>
+		/// <see langword="true"/> if <paramref name="obj"/> is a <see cref="LuaUserData"/>
 		/// wrapping the exact same .NET object instance; otherwise, <see langword="false"/>.
 		/// </returns>
-		public override bool Equals(LuaValue? other)
+		public override bool Equals(object? obj)
 		{
-			return other is LuaUserData ud && ReferenceEquals(Target, ud.Target);
+			return obj is LuaUserData ud && ReferenceEquals(Target, ud.Target);
 		}
 
 		/// <inheritdoc />
 		public override int GetHashCode() => RuntimeHelpers.GetHashCode(Target);
-
-		/// <inheritdoc />
-		/// <returns>Always <see langword="true"/> — userdata is truthy in Lua.</returns>
-		public override bool ToBoolean() => true;
 	}
 }

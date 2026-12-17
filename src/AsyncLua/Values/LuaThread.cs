@@ -34,18 +34,18 @@ namespace AsyncLua.Values
 	/// </code>
 	/// </para>
 	/// </remarks>
-	public sealed class LuaThread : LuaValue
+	public sealed class LuaThread : LuaObject
 	{
 		private readonly LuaFunction _function;
-		private LuaTuple _yieldedValues = LuaTuple.Empty;
+		private LuaValue[] _yieldedValues = [];
 
 		// TCS handshake: _resumeTcs is completed when resume() is called,
 		// providing the next arguments. _yieldTcs is completed when yield() is called.
 		private TaskCompletionSource<LuaValue[]> _resumeTcs = new();
-		private TaskCompletionSource<LuaTuple> _yieldTcs = new();
+		private TaskCompletionSource<LuaValue[]> _yieldTcs = new();
 
 		// The running task for the function execution.
-		private Task<LuaTuple>? _executionTask;
+		private Task<LuaValue[]>? _executionTask;
 
 		/// <summary>
 		/// Gets the thread-local <see cref="LuaThread"/> that is currently executing,
@@ -85,7 +85,7 @@ namespace AsyncLua.Values
 		/// Gets the yielded values from the most recent <c>yield</c> call.
 		/// Only valid when <see cref="Status"/> is <see cref="LuaThreadStatus.Suspended"/>.
 		/// </summary>
-		public LuaTuple YieldedValues => _yieldedValues;
+		public LuaValue[] YieldedValues => _yieldedValues;
 
 		/// <summary>
 		/// Gets the function that this coroutine executes.
@@ -99,21 +99,17 @@ namespace AsyncLua.Values
 		/// <param name="context">The calling context.</param>
 		/// <param name="args">The arguments to pass.</param>
 		/// <returns>
-		/// A task that resolves to a <see cref="LuaTuple"/> with:
+		/// A task that resolves to the result values:
 		/// <c>[0]</c> = <see langword="true"/> on success, <see langword="false"/> on error.
 		/// <c>[1 ...]</c> = yielded or returned values, or error message if <c>[0]</c> is <see langword="false"/>.
 		/// </returns>
-		public async Task<LuaTuple> ResumeAsync(LuaCallingContext context, LuaValue[] args)
+		public async Task<LuaValue[]> ResumeAsync(LuaCallingContext context, LuaValue[] args)
 		{
 			if (Status == LuaThreadStatus.Dead)
-				return new LuaTuple(
-					LuaBoolean.False,
-					new LuaString("cannot resume dead coroutine"));
+				return [LuaValue.False, "cannot resume dead coroutine"];
 
 			if (Status == LuaThreadStatus.Running)
-				return new LuaTuple(
-					LuaBoolean.False,
-					new LuaString("cannot resume running coroutine"));
+				return [LuaValue.False, "cannot resume running coroutine"];
 
 			try
 			{
@@ -141,7 +137,7 @@ namespace AsyncLua.Values
 					// continuation runs on this thread and calls YieldAsync again
 					// before we've set up the new TCS objects.
 					Status = LuaThreadStatus.Running;
-					_yieldTcs = new TaskCompletionSource<LuaTuple>();
+					_yieldTcs = new TaskCompletionSource<LuaValue[]>();
 					var oldResumeTcs = _resumeTcs;
 					_resumeTcs = new TaskCompletionSource<LuaValue[]>();
 					oldResumeTcs.TrySetResult(args);
@@ -156,13 +152,13 @@ namespace AsyncLua.Values
 					var result = await _executionTask;
 					Status = LuaThreadStatus.Dead;
 					_executionTask = null;
-					return PackResult(LuaBoolean.True, result);
+					return PackResult(LuaValue.True, result);
 				}
 
 				// Function yielded.
-				_yieldTcs = new TaskCompletionSource<LuaTuple>();
+				_yieldTcs = new TaskCompletionSource<LuaValue[]>();
 				Status = LuaThreadStatus.Suspended;
-				return PackResult(LuaBoolean.True, _yieldedValues);
+				return PackResult(LuaValue.True, _yieldedValues);
 			}
 			catch (Exception ex) when (ex is not OperationCanceledException)
 			{
@@ -171,7 +167,7 @@ namespace AsyncLua.Values
 				var message = ex is LuaRuntimeException luaEx
 					? luaEx.OriginalMessage
 					: ex.Message;
-				return new LuaTuple(LuaBoolean.False, new LuaString(message));
+				return [LuaValue.False, message];
 			}
 		}
 
@@ -183,7 +179,7 @@ namespace AsyncLua.Values
 		/// <returns>
 		/// A task that resolves to the arguments passed to the next <c>resume</c> call.
 		/// </returns>
-		internal async Task<LuaValue[]> YieldAsync(LuaTuple values)
+		internal async Task<LuaValue[]> YieldAsync(LuaValue[] values)
 		{
 			_yieldedValues = values;
 			_yieldTcs.TrySetResult(values);
@@ -204,33 +200,20 @@ namespace AsyncLua.Values
 		}
 
 		/// <summary>
-		/// Packs a status bool followed by the actual (spread) result values into a single tuple.
+		/// Packs a status bool followed by the actual (spread) result values into a single array.
 		/// </summary>
-		private static LuaTuple PackResult(LuaValue status, LuaTuple inner)
+		private static LuaValue[] PackResult(LuaValue status, LuaValue[] inner)
 		{
-			var count = inner.Count;
-			var result = new LuaValue[1 + count];
+			var result = new LuaValue[1 + inner.Length];
 			result[0] = status;
-			for (int i = 0; i < count; i++)
-				result[1 + i] = inner[i];
-			return new LuaTuple(result);
+			inner.CopyTo(result, 1);
+			return result;
 		}
-
-		// ── LuaValue overrides ──────────────────────────────────────────
 
 		/// <inheritdoc />
 		public override string ToString()
 		{
 			return $"thread: {RuntimeHelpers.GetHashCode(this):X}";
 		}
-
-		/// <inheritdoc />
-		public override bool Equals(LuaValue? other) => ReferenceEquals(this, other);
-
-		/// <inheritdoc />
-		public override int GetHashCode() => RuntimeHelpers.GetHashCode(this);
-
-		/// <inheritdoc />
-		public override bool ToBoolean() => true;
 	}
 }

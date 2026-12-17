@@ -16,19 +16,19 @@ public class MetatableGlobalAccessTests
 	[Fact]
 	public void MissingGlobal_IsResolvedThroughIndex()
 	{
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(Run(
+		Assert.Equal(42.0, Run(
 			"local mt = { __index = function(t, k) if k == 'nope' then return 42 end end } " +
 			"setmetatable(_G, mt) " +
-			"return nope")).Value);
+			"return nope").Number());
 	}
 
 	[Fact]
 	public void MissingGlobal_IsResolvedThroughAnIndexTable()
 	{
-		Assert.Equal("served", Assert.IsType<LuaString>(Run(
+		Assert.Equal("served", Run(
 			"local source = { nope = 'served' } " +
 			"setmetatable(_G, { __index = source }) " +
-			"return nope")).Value);
+			"return nope").Str());
 	}
 
 	[Fact]
@@ -40,31 +40,31 @@ public class MetatableGlobalAccessTests
 			"fresh = 42 " +
 			"return sink.fresh, rawget(_G, 'fresh')");
 
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Same(LuaNil.Instance, result[1]);
+		Assert.Equal(42.0, result[0].Number());
+		Assert.Equal(LuaValue.Nil, result[1]);
 	}
 
 	[Fact]
 	public void ExistingGlobal_IsWrittenRawWithoutNewIndex()
 	{
 		var state = CreateState();
-		state.Globals.Set("marker", new LuaNumber(1));
+		state.Globals.Set("marker", new LuaValue(1));
 
 		state.Execute(
 			"setmetatable(_G, { __newindex = function() error('__newindex must not fire for an existing key') end }) " +
 			"marker = 2");
 
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(state.Globals.Get("marker")).Value);
+		Assert.Equal(2.0, state.Globals.Get("marker").Number());
 	}
 
 	[Fact]
 	public void GlobalAssignment_StillHonoursAnExplicitEnvironment()
 	{
 		// Replacing _ENV moves the target table; the metatable rules follow the table that is actually used.
-		Assert.Equal(14.0, Assert.IsType<LuaNumber>(Run(
+		Assert.Equal(14.0, Run(
 			"local mt = { __newindex = function(t, k, v) rawset(t, k, v * 2) end, __index = _G } " +
 			"_ENV = setmetatable({}, mt) " +
 			"fresh = 7 " +
-			"return fresh")).Value);
+			"return fresh").Number());
 	}
 }

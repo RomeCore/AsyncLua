@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Threading.Tasks;
 
@@ -15,46 +15,52 @@ namespace AsyncLua.Values
 		public static LuaValue ToLuaValue(object? value)
 		{
 			if (value is null)
-				return LuaNil.Instance;
+				return LuaValue.Nil;
 
 			if (value is LuaValue lv)
 				return lv;
 
+			if (value is LuaTable tableValue)
+				return new LuaValue(tableValue);
+			if (value is LuaFunction functionValue)
+				return new LuaValue(functionValue);
+			if (value is LuaUserData userDataValue)
+				return new LuaValue(userDataValue);
+			if (value is LuaThread threadValue)
+				return new LuaValue(threadValue);
+
 			var type = value.GetType();
 
 			if (value is bool b)
-				return LuaBoolean.FromBoolean(b);
+				return LuaValue.FromBoolean(b);
 			if (value is sbyte sb)
-				return new LuaNumber(sb);
+				return new LuaValue(sb);
 			if (value is byte ub)
-				return new LuaNumber(ub);
+				return new LuaValue(ub);
 			if (value is short s)
-				return new LuaNumber(s);
+				return new LuaValue(s);
 			if (value is ushort us)
-				return new LuaNumber(us);
+				return new LuaValue(us);
 			if (value is int i)
-				return new LuaNumber(i);
+				return new LuaValue(i);
 			if (value is uint ui)
-				return new LuaNumber(ui);
+				return new LuaValue(ui);
 			if (value is long l)
-				return new LuaNumber(l);
+				return new LuaValue(l);
 			if (value is ulong ul)
-				return new LuaNumber(ul);
+				return new LuaValue(ul);
 			if (value is float f)
-				return new LuaNumber(f);
+				return new LuaValue(f);
 			if (value is double d)
-				return new LuaNumber(d);
+				return new LuaValue(d);
 			if (value is decimal m)
-				return new LuaNumber((double)m);
+				return new LuaValue((double)m);
 			if (value is char c)
-				return new LuaString(c.ToString());
+				return new LuaValue(c.ToString());
 			if (value is string str)
-				return new LuaString(str);
+				return LuaValue.FromString(str);
 			if (value is Enum)
-				return new LuaString(value.ToString() ?? string.Empty);
-
-			if (value is LuaTuple tuple)
-				return tuple;
+				return new LuaValue(value.ToString() ?? string.Empty);
 
 			if (value is Task task)
 				return WrapTask(task);
@@ -105,26 +111,29 @@ namespace AsyncLua.Values
 		/// </summary>
 		public static object? ToClrObject(this LuaValue value, Type targetType)
 		{
-			var luaValueType = value.GetType();
-
-			// Check if the LuaValue is already of the target type.
-			if (targetType != typeof(object) && (luaValueType == targetType || targetType.IsAssignableFrom(luaValueType)))
+			if (targetType == typeof(LuaValue))
 				return value;
 
-			if (value is LuaNil)
+			// Check if the payload already is of the target type.
+			if (targetType != typeof(object)
+				&& value.TryGetObject(out var payload)
+				&& targetType.IsInstanceOfType(payload))
+				return payload;
+
+			if (value.IsNil)
 				return targetType.IsValueType ? Activator.CreateInstance(targetType) : null;
 
 			// Unwrap Nullable<T> to its underlying type for conversion.
 			var actualType = Nullable.GetUnderlyingType(targetType) ?? targetType;
 
-			if (value is LuaBoolean b)
-				return Convert.ChangeType(b.Value, actualType);
-			if (value is LuaNumber num)
-				return Convert.ChangeType(num.Value, actualType);
-			if (value is LuaString str)
-				return Convert.ChangeType(str.Value, actualType);
+			if (value.TryGetBoolean(out var b))
+				return Convert.ChangeType(b, actualType);
+			if (value.TryGetNumber(out var num))
+				return Convert.ChangeType(num, actualType);
+			if (value.TryGetString(out var str))
+				return Convert.ChangeType(str, actualType);
 
-			if (value is LuaTable table)
+			if (value.TryGetTable(out var table))
 			{
 				if (targetType.IsArray)
 				{
@@ -142,37 +151,47 @@ namespace AsyncLua.Values
 				return table;
 			}
 
-			if (value is LuaUserData ud)
+			if (value.TryGetUserData(out var ud))
 				return ud.Target;
+
+			if (value.TryGetObject(out payload))
+				return payload;
+
+			if (value.TryGetTask(out var task))
+				return task;
 
 			return value;
 		}
 
 		/// <summary>
-		/// Wraps a <see cref="Task"/> or <see cref="Task{TResult}"/> into a <see cref="LuaTask"/>.
+		/// Wraps a <see cref="Task"/> or <see cref="Task{TResult}"/> into a Lua task value.
 		/// </summary>
-		private static LuaTask WrapTask(Task task)
+		private static LuaValue WrapTask(Task task)
 		{
 			var taskType = task.GetType();
 			if (taskType.IsGenericType && taskType.GetGenericTypeDefinition() == typeof(Task<>))
 			{
-				return LuaTask.FromTask(TransformTask(task));
+				return LuaValue.FromTask(TransformTask(task));
 			}
 
-			return LuaTask.FromTask(Task.Run(async () =>
-			{
-				await task.ConfigureAwait(false);
-				return LuaTuple.Empty;
-			}));
+			return LuaValue.FromTask(RunUnitTask(task));
 		}
 
-		private static async Task<LuaTuple> TransformTask(Task task)
+		private static async Task<LuaValue[]> RunUnitTask(Task task)
+		{
+			await task.ConfigureAwait(false);
+			return [];
+		}
+
+		private static async Task<LuaValue[]> TransformTask(Task task)
 		{
 			await task.ConfigureAwait(false);
 			var resultProp = task.GetType().GetProperty("Result");
 			var result = resultProp?.GetValue(task);
-			var converted = ToLuaValue(result);
-			return converted is LuaTuple t ? t : new LuaTuple(converted);
+			// A Task<LuaValue[]> carries multiple return values, not one table.
+			if (result is LuaValue[] values)
+				return values;
+			return [ToLuaValue(result)];
 		}
 	}
 }

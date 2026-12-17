@@ -35,7 +35,7 @@ public class LockAndAwaitInterpreterTests
 		}, maxRegSize: 1);
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.IsType<LuaTable>(result.First);
+		result.FirstValue().Table();
 	}
 
 	[Fact]
@@ -53,10 +53,10 @@ public class LockAndAwaitInterpreterTests
             // Read back
             new Instruction(OpCode.GETTABLE, a: 0, b: 0, c: 0, flags: OpFlags.KC), // R[0] = R[0]["x"]
             new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaString("x"), new LuaNumber(42) });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue("x"), new LuaValue(42) });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -73,7 +73,7 @@ public class LockAndAwaitInterpreterTests
 
 		// Should not throw SynchronizationLockException.
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.IsType<LuaTable>(result.First);
+		result.FirstValue().Table();
 	}
 
 	[Fact]
@@ -93,7 +93,7 @@ public class LockAndAwaitInterpreterTests
 		}, maxRegSize: 2);
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.IsType<LuaTable>(result.First);
+		result.FirstValue().Table();
 	}
 
 	[Fact]
@@ -106,10 +106,10 @@ public class LockAndAwaitInterpreterTests
             new Instruction(OpCode.LOCK, a: 0, b: 0, c: 0, flags: OpFlags.None),
 			new Instruction(OpCode.UNLOCK, a: 0, b: 0, c: 0, flags: OpFlags.None),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaString("lockme") });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue("lockme") });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.IsType<LuaString>(result.First);
+		result.FirstValue().Str();
 	}
 
 	// ── AWAIT (async) ─────────────────────────────────────────────────
@@ -131,7 +131,7 @@ public class LockAndAwaitInterpreterTests
 	public async Task Await_CompletedTask_ReturnsResult()
 	{
 		// R[0] = completed_task(result=42); AWAIT R[0]; return R[0]
-		var completedTask = LuaTask.FromResult(new LuaNumber(42));
+		var completedTask = Task.FromResult<LuaValue[]>([new LuaValue(42)]);
 
 		var proto = MakeProto(new[]
 		{
@@ -141,38 +141,38 @@ public class LockAndAwaitInterpreterTests
 		}, maxRegSize: 1, constants: new LuaValue[] { completedTask });
 
 		var result = await AsyncLuaInterpreter.CallAsync(proto, Context());
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
 	public async Task Await_PendingTask_ResumesAfterCompletion()
 	{
 		// Create a pending task, complete it after a short delay, await it.
-		var pendingTask = new LuaTask();
+		var pendingTcs = new TaskCompletionSource<LuaValue[]>();
 
 		var proto = MakeProto(new[]
 		{
 			new Instruction(OpCode.MOVE, a: 0, b: 0, c: 0, flags: OpFlags.KB), // R[0] = pending task
             new Instruction(OpCode.AWAIT, a: 0, b: 0, c: 0, flags: OpFlags.None),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { pendingTask });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue(pendingTcs) });
 
 		// Complete the task after 50ms from another thread.
 		_ = Task.Run(async () =>
 		{
 			await Task.Delay(50);
-			pendingTask.SetResult(new LuaNumber(99));
+			pendingTcs.SetResult([new LuaValue(99)]);
 		});
 
 		var result = await AsyncLuaInterpreter.CallAsync(proto, Context());
-		Assert.Equal(99.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(99.0, result.FirstValue().Number());
 	}
 
 	[Fact]
 	public async Task Await_MultipleResults_StoresAll()
 	{
 		// Await a task with 3 results: (10, 20, 30)
-		var task = LuaTask.FromResult(new LuaNumber(10), new LuaNumber(20), new LuaNumber(30));
+		var task = Task.FromResult<LuaValue[]>([new LuaValue(10), new LuaValue(20), new LuaValue(30)]);
 
 		var proto = MakeProto(new[]
 		{
@@ -184,14 +184,14 @@ public class LockAndAwaitInterpreterTests
 		}, maxRegSize: 3, constants: new LuaValue[] { task });
 
 		var result = await AsyncLuaInterpreter.CallAsync(proto, Context());
-		Assert.Equal(30.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(30.0, result.FirstValue().Number());
 	}
 
 	[Fact]
 	public async Task Await_WithLock_BothWorkTogether()
 	{
 		// LOCK + AWAIT in the same function.
-		var completedTask = LuaTask.FromResult(new LuaNumber(77));
+		var completedTask = Task.FromResult<LuaValue[]>([new LuaValue(77)]);
 
 		var proto = MakeProto(new[]
 		{
@@ -204,7 +204,7 @@ public class LockAndAwaitInterpreterTests
 		}, maxRegSize: 2, constants: new LuaValue[] { completedTask });
 
 		var result = await AsyncLuaInterpreter.CallAsync(proto, Context());
-		Assert.Equal(77.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(77.0, result.FirstValue().Number());
 	}
 
 	// Current implementation does not allowing reentrancy.
@@ -223,7 +223,7 @@ public class LockAndAwaitInterpreterTests
 		}, maxRegSize: 1);
 
 		var result = Interpreter.Call(proto, Context());
-		Assert.IsType<LuaTable>(result.First);
+		result.FirstValue().Table();
 	}*/
 
 	// ── AWAIT edge cases ──────────────────────────────────────────────
@@ -236,7 +236,7 @@ public class LockAndAwaitInterpreterTests
 			new Instruction(OpCode.MOVE, a: 0, b: 0, c: 0, flags: OpFlags.KB), // R[0] = 42
             new Instruction(OpCode.AWAIT, a: 0, b: 0, c: 0, flags: OpFlags.None),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaNumber(42) });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue(42) });
 
 		// AWAIT on a non-task throws (even in sync mode it should throw before the "not async" check).
 		Assert.Throws<LuaRuntimeException>(() => AsyncLuaInterpreter.Call(proto, Context()));
@@ -247,7 +247,7 @@ public class LockAndAwaitInterpreterTests
 	{
 		// Await a task with 0 results → R[0] should be nil (standard Lua semantics:
 		// zero return values = nil in single-value context).
-		var emptyTask = LuaTask.FromResult(); // empty
+		var emptyTask = Task.FromResult<LuaValue[]>([]); // empty
 		var proto = MakeProto(new[]
 		{
 			new Instruction(OpCode.MOVE, a: 0, b: 0, c: 0, flags: OpFlags.KB),
@@ -257,13 +257,13 @@ public class LockAndAwaitInterpreterTests
 
 		var result = await AsyncLuaInterpreter.CallAsync(proto, Context());
 		// Awaiting an empty task yields nil, not the task object.
-		Assert.IsType<LuaNil>(result.First);
+		result.FirstValue().IsNilValue();
 	}
 
 	[Fact]
 	public async Task Await_FaultedTask_PropagatesException()
 	{
-		var faultedTask = LuaTask.FromException(new InvalidOperationException("test failure"));
+		var faultedTask = Task.FromException<LuaValue[]>(new InvalidOperationException("test failure"));
 		var proto = MakeProto(new[]
 		{
 			new Instruction(OpCode.MOVE, a: 0, b: 0, c: 0, flags: OpFlags.KB),
@@ -290,10 +290,10 @@ public class LockAndAwaitInterpreterTests
 
 		var asyncFunc1 = new LuaCallbackFunction(
 			new LuaCallbackFunction.AsyncCallbackDelegate((ctx, args) =>
-				tcs1.Task.ContinueWith(t => new LuaTuple(t.Result))));
+				tcs1.Task.ContinueWith(t => [t.Result])));
 		var asyncFunc2 = new LuaCallbackFunction(
 			new LuaCallbackFunction.AsyncCallbackDelegate((ctx, args) =>
-				tcs2.Task.ContinueWith(t => new LuaTuple(t.Result))));
+				tcs2.Task.ContinueWith(t => [t.Result])));
 
 		var ctx = Context();
 		var globals = ctx.Globals;
@@ -325,7 +325,7 @@ public class LockAndAwaitInterpreterTests
 		}, maxRegSize: 2, constants: new LuaValue[]
 		{
 			asyncFunc1, asyncFunc2,
-			new LuaString("t1"), new LuaString("t2"),
+			new LuaValue("t1"), new LuaValue("t2"),
 		});
 
 		// Start execution — should "pause" at the first AWAIT.
@@ -336,28 +336,28 @@ public class LockAndAwaitInterpreterTests
 		await Task.Delay(50);
 
 		// Verify: both CALLs returned immediately — globals contain LuaTasks, not results.
-		var t1 = Assert.IsType<LuaTask>(globals.Get(new LuaString("t1")));
-		var t2 = Assert.IsType<LuaTask>(globals.Get(new LuaString("t2")));
-		Assert.Equal(LuaTaskStatus.Pending, t1.Status);
-		Assert.Equal(LuaTaskStatus.Pending, t2.Status);
+		var t1 = globals.Get(new LuaValue("t1")).LuaTaskValue();
+		var t2 = globals.Get(new LuaValue("t2")).LuaTaskValue();
+		Assert.Equal(TaskStatus.WaitingForActivation, t1.Status);
+		Assert.Equal(TaskStatus.WaitingForActivation, t2.Status);
 
 		// Complete the second task first (out of order) — proves independence.
-		tcs2.SetResult(new LuaNumber(200));
+		tcs2.SetResult(new LuaValue(200));
 		await Task.Delay(20);
 
 		// First task still pending.
-		Assert.Equal(LuaTaskStatus.Pending, t1.Status);
-		Assert.Equal(LuaTaskStatus.Completed, t2.Status);
+		Assert.Equal(TaskStatus.WaitingForActivation, t1.Status);
+		Assert.Equal(TaskStatus.RanToCompletion, t2.Status);
 
 		// Complete the first task.
-		tcs1.SetResult(new LuaNumber(100));
+		tcs1.SetResult(new LuaValue(100));
 		await Task.Delay(20);
 
 		// Now the interpreter should finish and return both results.
 		var result = await executeTask;
-		Assert.Equal(2, result.Count);
-		Assert.Equal(100.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(200.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(2, result.Length);
+		Assert.Equal(100.0, result[0].Number());
+		Assert.Equal(200.0, result[1].Number());
 	}*/
 
 	[Fact]
@@ -365,13 +365,13 @@ public class LockAndAwaitInterpreterTests
 	{
 		// Sync function: returns a constant.
 		var syncFunc = LuaCallbackFunction.From(
-			(LuaValue[] _) => new LuaNumber(10));
+			(LuaValue[] _) => new LuaValue(10));
 
 		// Async function: controllable completion.
-		var tcs = new TaskCompletionSource<LuaValue>();
+		var tcs = new TaskCompletionSource<LuaValue[]>();
 		var asyncFunc = new LuaCallbackFunction(
 			new LuaCallbackFunction.AsyncCallbackDelegate((ctx, args) =>
-				tcs.Task.ContinueWith(t => new LuaTuple(t.Result))));
+				tcs.Task));
 
 		var ctx = Context();
 
@@ -396,13 +396,13 @@ public class LockAndAwaitInterpreterTests
 
 		// Sync result is already in registers, async task is pending.
 		// Complete the async task.
-		tcs.SetResult(new LuaNumber(42));
+		tcs.SetResult([new LuaValue(42)]);
 		await Task.Delay(20);
 
 		var result = await executeTask;
-		Assert.Equal(2, result.Count);
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(2, result.Length);
+		Assert.Equal(10.0, result[0].Number());
+		Assert.Equal(42.0, result[1].Number());
 	}
 
 	[Fact]
@@ -414,12 +414,12 @@ public class LockAndAwaitInterpreterTests
 		// Each function takes ~100ms. If sequential, total ≥ 200ms. If concurrent, ≤ 150ms.
 		var barrier = new TaskCompletionSource<bool>();
 
-		async Task<LuaTuple> DelayedFunc(LuaCallingContext ctx, LuaValue[] args)
+		async Task<LuaValue[]> DelayedFunc(LuaCallingContext ctx, LuaValue[] args)
 		{
 			// Wait for the barrier to be released, then return after a short delay.
 			await barrier.Task;
 			await Task.Delay(100);
-			return new LuaTuple(new LuaNumber(((LuaNumber)args[0]).Value * 2));
+			return [new LuaValue(args[0].Number() * 2)];
 		}
 
 		var asyncFunc = new LuaCallbackFunction(
@@ -455,9 +455,9 @@ public class LockAndAwaitInterpreterTests
 		}, maxRegSize: 4, constants: new LuaValue[]
 		{
 			asyncFunc,
-			new LuaNumber(10),   // arg for first call
-            new LuaNumber(20),   // arg for second call
-            new LuaString("t1"), new LuaString("t2"),
+			new LuaValue(10),   // arg for first call
+            new LuaValue(20),   // arg for second call
+            new LuaValue("t1"), new LuaValue("t2"),
 		});
 
 		var executeTask = AsyncLuaInterpreter.CallAsync(proto, ctx);
@@ -466,10 +466,10 @@ public class LockAndAwaitInterpreterTests
 		await Task.Delay(50);
 
 		// Both tasks should be pending — CALL was non-blocking.
-		var t1 = Assert.IsType<LuaTask>(ctx.Globals.Get(new LuaString("t1")));
-		var t2 = Assert.IsType<LuaTask>(ctx.Globals.Get(new LuaString("t2")));
-		Assert.Equal(LuaTaskStatus.Pending, t1.Status);
-		Assert.Equal(LuaTaskStatus.Pending, t2.Status);
+		var t1 = ctx.Globals.Get(new LuaValue("t1")).LuaTaskValue();
+		var t2 = ctx.Globals.Get(new LuaValue("t2")).LuaTaskValue();
+		Assert.Equal(TaskStatus.WaitingForActivation, t1.Status);
+		Assert.Equal(TaskStatus.WaitingForActivation, t2.Status);
 
 		// Release the barrier — both delayed tasks now run concurrently.
 		var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -479,9 +479,9 @@ public class LockAndAwaitInterpreterTests
 		sw.Stop();
 
 		// Both results correct.
-		Assert.Equal(2, result.Count);
-		Assert.Equal(20.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(40.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(2, result.Length);
+		Assert.Equal(20.0, result[0].Number());
+		Assert.Equal(40.0, result[1].Number());
 
 		// Concurrent execution: total time < sum of individual delays.
 		// Each task takes ~100ms; sequential would be ~200ms, concurrent ~100ms.

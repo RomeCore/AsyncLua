@@ -75,7 +75,7 @@ namespace AsyncLua.Interpreting
 		{
 			_stack = stack ?? throw new ArgumentNullException(nameof(stack));
 			_index = index;
-			_cachedValue = LuaNil.Instance;
+			_cachedValue = LuaValue.Nil;
 		}
 
 		private Upvalue(LuaValue value)

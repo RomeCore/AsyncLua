@@ -31,12 +31,12 @@ public class CallMetamethodAsyncTests
 		var state = CreateState(async (_, args) =>
 		{
 			await Task.Yield();
-			return new LuaTuple(new LuaString($"called with {args.Length - 1}"));
+			return [new LuaValue($"called with {args.Length - 1}")];
 		});
 
 		var result = await state.ExecuteAsync("return await obj(1, 2)");
 
-		Assert.Equal("called with 2", Assert.IsType<LuaString>(result[0]).Value);
+		Assert.Equal("called with 2", result[0].Str());
 	}
 
 	[Fact]
@@ -45,12 +45,12 @@ public class CallMetamethodAsyncTests
 		var state = CreateState(async (_, _) =>
 		{
 			await Task.Yield();
-			return new LuaTuple(LuaBoolean.True);
+			return [LuaValue.True];
 		});
 
 		var result = await state.ExecuteAsync("return type(obj(1))");
 
-		Assert.Equal("task", Assert.IsType<LuaString>(result[0]).Value);
+		Assert.Equal("task", result[0].Str());
 	}
 
 	[Fact]
@@ -59,23 +59,23 @@ public class CallMetamethodAsyncTests
 		var state = CreateState(async (_, args) =>
 		{
 			await Task.Yield();
-			var target = args[0] is LuaTable ? "table" : args[0].TypeName;
-			return new LuaTuple(new LuaString(target));
+			var target = args[0].Type == LuaType.Table ? "table" : args[0].TypeName;
+			return [new LuaValue(target)];
 		});
 
 		var result = await state.ExecuteAsync("return await obj()");
 
-		Assert.Equal("table", Assert.IsType<LuaString>(result[0]).Value);
+		Assert.Equal("table", result[0].Str());
 	}
 
 	[Fact]
 	public async Task SyncCallMetamethod_IsResolvedByTheCall()
 	{
 		// A non-async metamethod has no task to hand back, so the call itself produces the values.
-		var state = CreateState((_, _) => new LuaTuple(new LuaString("sync")));
+		var state = CreateState((_, _) => [new LuaValue("sync")]);
 
 		var result = await state.ExecuteAsync("return obj(1)");
 
-		Assert.Equal("sync", Assert.IsType<LuaString>(result[0]).Value);
+		Assert.Equal("sync", result[0].Str());
 	}
 }

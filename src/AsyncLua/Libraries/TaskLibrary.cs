@@ -29,7 +29,7 @@ namespace AsyncLua.Libraries
 		/// </summary>
 		protected override void PopulateTable(LuaState state, LuaTable table)
 		{
-			table.Set(new LuaString("delay"), new LuaCallbackFunction(
+			table.Set(new LuaValue("delay"), new LuaCallbackFunction(
 				async (ctx, args) =>
 				{
 					if (args.Length == 0 || !args[0].TryToNumber(out var delayMs))
@@ -37,14 +37,14 @@ namespace AsyncLua.Libraries
 
 					await Task.Delay(TimeSpan.FromMilliseconds(delayMs), ctx.CancellationToken);
 					if (args.Length > 1)
-						return new LuaTuple(args.Skip(1).ToArray());
-					return LuaTuple.Empty;
+						return args.Skip(1).ToArray();
+					return [];
 				}, "task.delay"));
 
-			table.Set(new LuaString("run"), new LuaCallbackFunction(
+			table.Set(new LuaValue("run"), new LuaCallbackFunction(
 				(ctx, args) =>
 				{
-					if (args.Length == 0 || args[0] is not LuaFunction func)
+					if (args.Length == 0 || !args[0].TryGetFunction(out var func))
 						throw new LuaRuntimeException("run: expected a function as argument");
 
 					return Task.Run(() =>
@@ -53,18 +53,18 @@ namespace AsyncLua.Libraries
 					}, ctx.CancellationToken);
 				}, "task.run", isAsync: true));
 
-			table.Set(new LuaString("pararun"), new LuaCallbackFunction(
+			table.Set(new LuaValue("pararun"), new LuaCallbackFunction(
 				async (ctx, args) =>
 				{
 					if (args.Length < 2)
 						throw new LuaRuntimeException(
 							"pararun: expected at least two arguments (table, callback, [concurrency])");
 
-					if (args[0] is not LuaTable sourceTable)
+					if (!args[0].TryGetTable(out var sourceTable))
 						throw new LuaRuntimeException(
 							"pararun: expected a table as first argument");
 
-					if (args[1] is not LuaFunction callback)
+					if (!args[1].TryGetFunction(out var callback))
 						throw new LuaRuntimeException(
 							"pararun: expected a function as second argument");
 
@@ -72,13 +72,13 @@ namespace AsyncLua.Libraries
 					var pairs = new List<KeyValuePair<LuaValue, LuaValue>>();
 					foreach (var kv in sourceTable)
 					{
-						if (kv.Key is LuaNil)
+						if (kv.Key.IsNil)
 							continue;
 						pairs.Add(kv);
 					}
 
 					if (pairs.Count == 0)
-						return new LuaTuple(new LuaTable());
+						return [new LuaTable()];
 
 					// Optional third argument: concurrency limit.
 					int? concurrencyLimit = null;
@@ -105,7 +105,7 @@ namespace AsyncLua.Libraries
 						}
 
 						var results = await Task.WhenAll(tasks);
-						return new LuaTuple(CollectResults(results));
+						return [CollectResults(results)];
 					}
 
 					// No concurrency limit — launch all at once.
@@ -118,54 +118,43 @@ namespace AsyncLua.Libraries
 					}
 
 					var allResults = await Task.WhenAll(allTasks);
-					return new LuaTuple(CollectResults(allResults));
+					return [CollectResults(allResults)];
 				}, "task.pararun", isAsync: true));
 
-			table.Set(new LuaString("create"), new LuaCallbackFunction(
+			table.Set(new LuaValue("create"), new LuaCallbackFunction(
 				(ctx, args) =>
 				{
-					// A pending task acting like a TaskCompletionSource: it can be awaited from Lua and
-					// completed later with either results or an error. There is deliberately no cancellation.
-					var task = new LuaTask();
-					task.Metatable = CreateCompletionMetatable();
-					return new LuaTuple(task);
+					// A pending task acting like a TaskCompletionSource: it can be awaited from Lua
+					// and completed later with task.set_result or task.set_error.
+					return [LuaValue.FromTaskSource(new TaskCompletionSource<LuaValue[]>())];
 				}, "task.create"));
-		}
 
-		/// <summary>
-		/// Creates the metatable attached to tasks produced by <c>task.create()</c>, exposing
-		/// the completion methods <c>:set_result(...)</c> and <c>:set_error(message)</c>.
-		/// </summary>
-		private static LuaTable CreateCompletionMetatable()
-		{
-			var methods = new LuaTable();
-
-			methods.Set(new LuaString("set_result"), new LuaCallbackFunction(
+			table.Set(new LuaValue("set_result"), new LuaCallbackFunction(
 				(ctx, args) =>
 				{
-					if (args.Length < 1 || args[0] is not LuaTask task)
+					if (args.Length < 1 || !args[0].TryGetTaskSource(out var source))
 						throw new LuaRuntimeException(
-							"task.set_result: must be called on a task created by task.create().");
+							"task.set_result: must be called on a task created by task.create()");
 
-					task.SetResult(args.Skip(1).ToArray());
-					return LuaTuple.Empty;
+					if (!source.TrySetResult(args.Skip(1).ToArray()))
+						throw new LuaRuntimeException("task.set_result: the task is already completed.");
+
+					return [];
 				}, "task.set_result"));
 
-			methods.Set(new LuaString("set_error"), new LuaCallbackFunction(
+			table.Set(new LuaValue("set_error"), new LuaCallbackFunction(
 				(ctx, args) =>
 				{
-					if (args.Length < 1 || args[0] is not LuaTask task)
+					if (args.Length < 1 || !args[0].TryGetTaskSource(out var source))
 						throw new LuaRuntimeException(
-							"task.set_error: must be called on a task created by task.create().");
+							"task.set_error: must be called on a task created by task.create()");
 
 					var message = args.Length > 1 ? args[1].ToString() : "Task failed.";
-					task.SetException(new LuaRuntimeException(message));
-					return LuaTuple.Empty;
-				}, "task.set_error"));
+					if (!source.TrySetException(new LuaRuntimeException(message)))
+						throw new LuaRuntimeException("task.set_error: the task is already completed.");
 
-			var metatable = new LuaTable();
-			metatable.Set(LuaMetatableEvent.Index, methods);
-			return metatable;
+					return [];
+				}, "task.set_error"));
 		}
 
 		/// <summary>
@@ -173,7 +162,7 @@ namespace AsyncLua.Libraries
 		/// where the key is preserved and the value is the callback's result.
 		/// If a <paramref name="semaphore"/> is provided, the callback is invoked only
 		/// after acquiring a slot (used for throttling).
-		/// If the callback returns multiple values, they are wrapped in a <see cref="LuaTuple"/>.
+		/// If the callback returns multiple values, they are packed into a table.
 		/// </summary>
 		private static async Task<KeyValuePair<LuaValue, LuaValue>> InvokeCallbackWithThrottleAsync(
 			LuaCallingContext ctx, LuaFunction callback, LuaValue value, LuaValue key,
@@ -186,12 +175,22 @@ namespace AsyncLua.Libraries
 			{
 				var result = await callback.InvokeAsync(ctx, value, key);
 
-				var resultValue = result.Count switch
+				LuaValue resultValue;
+				if (result.Length == 0)
 				{
-					0 => LuaNil.Instance,
-					1 => result[0],
-					_ => result
-				};
+					resultValue = LuaValue.Nil;
+				}
+				else if (result.Length == 1)
+				{
+					resultValue = result[0];
+				}
+				else
+				{
+					var packed = new LuaTable(result.Length);
+					for (int i = 0; i < result.Length; i++)
+						packed.Set(i + 1, result[i]);
+					resultValue = packed;
+				}
 
 				return new KeyValuePair<LuaValue, LuaValue>(key, resultValue);
 			}

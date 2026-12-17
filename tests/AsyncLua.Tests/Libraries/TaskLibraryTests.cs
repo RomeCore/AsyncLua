@@ -21,7 +21,7 @@ public class TaskLibraryTests
                     var msg = args.Length > 1 ? args[1].ToString() : "assertion failed!";
                     throw new LuaRuntimeException(msg);
                 }
-                return args.Length > 0 ? new LuaTuple(args) : LuaTuple.Empty;
+                return args.Length > 0 ? args : [];
             }, "assert"));
 
         return state;
@@ -44,10 +44,10 @@ public class TaskLibraryTests
             return results
         ");
 
-        var resultTable = Assert.IsType<LuaTable>(result.First);
-        Assert.Equal("a=1", Assert.IsType<LuaString>(resultTable.Get("a")).Value);
-        Assert.Equal("b=2", Assert.IsType<LuaString>(resultTable.Get("b")).Value);
-        Assert.Equal("c=3", Assert.IsType<LuaString>(resultTable.Get("c")).Value);
+        var resultTable = result.FirstValue().Table();
+        Assert.Equal("a=1", resultTable.Get("a").Str());
+        Assert.Equal("b=2", resultTable.Get("b").Str());
+        Assert.Equal("c=3", resultTable.Get("c").Str());
     }
 
     [Fact]
@@ -63,10 +63,10 @@ public class TaskLibraryTests
             return results
         ");
 
-        var resultTable = Assert.IsType<LuaTable>(result.First);
-        Assert.Equal(20.0, Assert.IsType<LuaNumber>(resultTable.Get(1.0)).Value);
-        Assert.Equal(40.0, Assert.IsType<LuaNumber>(resultTable.Get(2.0)).Value);
-        Assert.Equal(60.0, Assert.IsType<LuaNumber>(resultTable.Get(3.0)).Value);
+        var resultTable = result.FirstValue().Table();
+        Assert.Equal(20.0, resultTable.Get(1.0).Number());
+        Assert.Equal(40.0, resultTable.Get(2.0).Number());
+        Assert.Equal(60.0, resultTable.Get(3.0).Number());
     }
 
     // ═════════════════════════════════════════════════════
@@ -87,13 +87,13 @@ public class TaskLibraryTests
             return results
         ");
 
-        var resultTable = Assert.IsType<LuaTable>(result.First);
+        var resultTable = result.FirstValue().Table();
         Assert.Equal(5, resultTable.Length);
-        Assert.Equal(2.0, Assert.IsType<LuaNumber>(resultTable.Get(1.0)).Value);
-        Assert.Equal(4.0, Assert.IsType<LuaNumber>(resultTable.Get(2.0)).Value);
-        Assert.Equal(6.0, Assert.IsType<LuaNumber>(resultTable.Get(3.0)).Value);
-        Assert.Equal(8.0, Assert.IsType<LuaNumber>(resultTable.Get(4.0)).Value);
-        Assert.Equal(10.0, Assert.IsType<LuaNumber>(resultTable.Get(5.0)).Value);
+        Assert.Equal(2.0, resultTable.Get(1.0).Number());
+        Assert.Equal(4.0, resultTable.Get(2.0).Number());
+        Assert.Equal(6.0, resultTable.Get(3.0).Number());
+        Assert.Equal(8.0, resultTable.Get(4.0).Number());
+        Assert.Equal(10.0, resultTable.Get(5.0).Number());
     }
 
     // ═════════════════════════════════════════════════════
@@ -112,7 +112,7 @@ public class TaskLibraryTests
             return results
         ");
 
-        var resultTable = Assert.IsType<LuaTable>(result.First);
+        var resultTable = result.FirstValue().Table();
         Assert.Empty(resultTable);
     }
 
@@ -129,15 +129,15 @@ public class TaskLibraryTests
             return results
         ");
 
-        var resultTable = Assert.IsType<LuaTable>(result.First);
+        var resultTable = result.FirstValue().Table();
 
-        var item1 = Assert.IsType<LuaTable>(resultTable.Get(1.0));
-        Assert.Equal(1.0, Assert.IsType<LuaNumber>(item1.Get("key")).Value);
-        Assert.Equal(10.0, Assert.IsType<LuaNumber>(item1.Get("value")).Value);
+        var item1 = resultTable.Get(1.0).Table();
+        Assert.Equal(1.0, item1.Get("key").Number());
+        Assert.Equal(10.0, item1.Get("value").Number());
 
-        var item2 = Assert.IsType<LuaTable>(resultTable.Get(2.0));
-        Assert.Equal(2.0, Assert.IsType<LuaNumber>(item2.Get("key")).Value);
-        Assert.Equal(20.0, Assert.IsType<LuaNumber>(item2.Get("value")).Value);
+        var item2 = resultTable.Get(2.0).Table();
+        Assert.Equal(2.0, item2.Get("key").Number());
+        Assert.Equal(20.0, item2.Get("value").Number());
     }
 
     [Fact]
@@ -217,18 +217,18 @@ public class TaskLibraryTests
             return results
         ");
 
-        var resultTable = Assert.IsType<LuaTable>(result.First);
+        var resultTable = result.FirstValue().Table();
 
-        var item1 = Assert.IsType<LuaTuple>(resultTable.Get(1.0));
-        Assert.Equal(3, item1.Count);
-        Assert.Equal(1.0, Assert.IsType<LuaNumber>(item1[0]).Value);
-        Assert.Equal(1.0, Assert.IsType<LuaNumber>(item1[1]).Value);
-        Assert.Equal(10.0, Assert.IsType<LuaNumber>(item1[2]).Value);
+        var item1 = resultTable.Get(1.0).Table();
+        Assert.Equal(3, item1.Length);
+        Assert.Equal(1.0, item1.Get(1.0).Number());
+        Assert.Equal(1.0, item1.Get(2.0).Number());
+        Assert.Equal(10.0, item1.Get(3.0).Number());
 
-        var item2 = Assert.IsType<LuaTuple>(resultTable.Get(2.0));
-        Assert.Equal(2.0, Assert.IsType<LuaNumber>(item2[0]).Value);
-        Assert.Equal(2.0, Assert.IsType<LuaNumber>(item2[1]).Value);
-        Assert.Equal(20.0, Assert.IsType<LuaNumber>(item2[2]).Value);
+        var item2 = resultTable.Get(2.0).Table();
+        Assert.Equal(2.0, item2.Get(1.0).Number());
+        Assert.Equal(2.0, item2.Get(2.0).Number());
+        Assert.Equal(20.0, item2.Get(3.0).Number());
     }
 
     // ═════════════════════════════════════════════════════
@@ -251,11 +251,11 @@ public class TaskLibraryTests
             return results
         ");
 
-        var resultTable = Assert.IsType<LuaTable>(result.First);
+        var resultTable = result.FirstValue().Table();
         Assert.Equal(3, resultTable.Length);
-        Assert.Equal(2.0, Assert.IsType<LuaNumber>(resultTable.Get(1.0)).Value);
-        Assert.Equal(4.0, Assert.IsType<LuaNumber>(resultTable.Get(2.0)).Value);
-        Assert.Equal(6.0, Assert.IsType<LuaNumber>(resultTable.Get(3.0)).Value);
+        Assert.Equal(2.0, resultTable.Get(1.0).Number());
+        Assert.Equal(4.0, resultTable.Get(2.0).Number());
+        Assert.Equal(6.0, resultTable.Get(3.0).Number());
     }
 
     [Fact]
@@ -278,19 +278,19 @@ public class TaskLibraryTests
             return results
         ");
 
-        var resultTable = Assert.IsType<LuaTable>(result.First);
+        var resultTable = result.FirstValue().Table();
 
-        var group1 = Assert.IsType<LuaTable>(resultTable.Get(1.0));
-        Assert.Equal(2.0, Assert.IsType<LuaNumber>(group1.Get(1.0)).Value);
-        Assert.Equal(4.0, Assert.IsType<LuaNumber>(group1.Get(2.0)).Value);
+        var group1 = resultTable.Get(1.0).Table();
+        Assert.Equal(2.0, group1.Get(1.0).Number());
+        Assert.Equal(4.0, group1.Get(2.0).Number());
 
-        var group2 = Assert.IsType<LuaTable>(resultTable.Get(2.0));
-        Assert.Equal(6.0, Assert.IsType<LuaNumber>(group2.Get(1.0)).Value);
-        Assert.Equal(8.0, Assert.IsType<LuaNumber>(group2.Get(2.0)).Value);
+        var group2 = resultTable.Get(2.0).Table();
+        Assert.Equal(6.0, group2.Get(1.0).Number());
+        Assert.Equal(8.0, group2.Get(2.0).Number());
 
-        var group3 = Assert.IsType<LuaTable>(resultTable.Get(3.0));
-        Assert.Equal(10.0, Assert.IsType<LuaNumber>(group3.Get(1.0)).Value);
-        Assert.Equal(12.0, Assert.IsType<LuaNumber>(group3.Get(2.0)).Value);
+        var group3 = resultTable.Get(3.0).Table();
+        Assert.Equal(10.0, group3.Get(1.0).Number());
+        Assert.Equal(12.0, group3.Get(2.0).Number());
     }
 
     // ══════════════════════════════════
@@ -304,15 +304,15 @@ public class TaskLibraryTests
 
         var result = await state.ExecuteAsync(@"
             local t = task.create()
-            t:set_result(1, 2, 3)
+            task.set_result(t, 1, 2, 3)
             local a, b, c = await t
             return a, b, c
         ");
 
-        Assert.Equal(3, result.Count);
-        Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[0]).Value);
-        Assert.Equal(2.0, Assert.IsType<LuaNumber>(result[1]).Value);
-        Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[2]).Value);
+        Assert.Equal(3, result.Length);
+        Assert.Equal(1.0, result[0].Number());
+        Assert.Equal(2.0, result[1].Number());
+        Assert.Equal(3.0, result[2].Number());
     }
 
     [Fact]
@@ -322,12 +322,12 @@ public class TaskLibraryTests
 
         var result = await state.ExecuteAsync(@"
             local t = task.create()
-            t:set_result()
+            task.set_result(t)
             local a = await t
             return a == nil
         ");
 
-        Assert.True(Assert.IsType<LuaBoolean>(result.First).Value);
+        Assert.True(result.FirstValue().Bool());
     }
 
     [Fact]
@@ -338,7 +338,7 @@ public class TaskLibraryTests
         var ex = await Assert.ThrowsAsync<LuaRuntimeException>(() =>
             state.ExecuteAsync(@"
                 local t = task.create()
-                t:set_error('boom')
+                task.set_error(t, 'boom')
                 await t
             "));
 
@@ -353,7 +353,7 @@ public class TaskLibraryTests
         var ex = await Assert.ThrowsAsync<LuaRuntimeException>(() =>
             state.ExecuteAsync(@"
                 local t = task.create()
-                t:set_error()
+                task.set_error(t)
                 await t
             "));
 
@@ -365,12 +365,13 @@ public class TaskLibraryTests
     {
         var state = CreateState();
 
-        LuaTask? captured = null;
+        TaskCompletionSource<LuaValue[]>? captured = null;
         state.SetGlobal("capture_task", new LuaCallbackFunction(
             (ctx, args) =>
             {
-                captured = Assert.IsType<LuaTask>(args[0]);
-                return LuaTuple.Empty;
+                Assert.Equal(LuaType.TaskSource, args[0].Type);
+                captured = args[0].AsTaskSource();
+                return [];
             }, "capture_task"));
 
         await state.ExecuteAsync(@"
@@ -379,19 +380,19 @@ public class TaskLibraryTests
         ");
 
         Assert.NotNull(captured);
-        Assert.Equal(LuaTaskStatus.Pending, captured!.Status);
+        Assert.Equal(TaskStatus.WaitingForActivation, captured!.Task.Status);
 
         // Complete the task from the host, then await it from Lua.
-        captured.SetResult(new LuaNumber(7), new LuaString("hello"));
-        state.SetGlobal("resume_task", captured);
+        captured.TrySetResult([new LuaValue(7), new LuaValue("hello")]);
+        state.SetGlobal("resume_task", LuaValue.FromTaskSource(captured));
 
         var result = await state.ExecuteAsync(@"
             local a, b = await resume_task
             return a, b
         ");
 
-        Assert.Equal(2, result.Count);
-        Assert.Equal(7.0, Assert.IsType<LuaNumber>(result[0]).Value);
-        Assert.Equal("hello", Assert.IsType<LuaString>(result[1]).Value);
+        Assert.Equal(2, result.Length);
+        Assert.Equal(7.0, result[0].Number());
+        Assert.Equal("hello", result[1].Str());
     }
 }

@@ -56,16 +56,16 @@ public class LuaPatternMatcherTests
 	public void Find_WithCaptures_ReturnsBoundsAndCaptures()
 	{
 		var result = LuaPatternMatcher.Find("abc123", "(%a+)(%d+)", 1, false);
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(6.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal("abc", Assert.IsType<LuaString>(result[2]).Value);
-		Assert.Equal("123", Assert.IsType<LuaString>(result[3]).Value);
+		Assert.Equal(1.0, result[0].Number());
+		Assert.Equal(6.0, result[1].Number());
+		Assert.Equal("abc", result[2].Str());
+		Assert.Equal("123", result[3].Str());
 	}
 
 	[Fact]
 	public void Match_PatternWithoutSpecials_ReturnsTheLiteralMatch()
 	{
 		var result = LuaPatternMatcher.Match("a,b", ",", 1);
-		Assert.Equal(",", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal(",", result.FirstValue().Str());
 	}
 }

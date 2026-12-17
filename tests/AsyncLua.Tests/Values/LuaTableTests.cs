@@ -28,7 +28,7 @@ public class LuaTableTests
 			return table.concat(keys, ',')
 			""");
 
-		Assert.Equal("1,2,3,name,speed", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("1,2,3,name,speed", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -44,17 +44,17 @@ public class LuaTableTests
 			return table.concat(keys, ',')
 			""");
 
-		Assert.Equal("alpha,beta,gamma,delta,epsilon", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("alpha,beta,gamma,delta,epsilon", result.FirstValue().Str());
 	}
 
 	[Fact]
 	public void KeysAndValues_Snapshot_FollowTheSameOrder()
 	{
 		var table = new LuaTable();
-		table.Set("b", new LuaNumber(2));
-		table.Set(2, new LuaNumber(20));   // far index -> hash part
-		table.Set(1, new LuaNumber(10));   // absorbs index 2 into the array part
-		table.Set("a", new LuaNumber(1));
+		table.Set("b", new LuaValue(2));
+		table.Set(2, new LuaValue(20));   // far index -> hash part
+		table.Set(1, new LuaValue(10));   // absorbs index 2 into the array part
+		table.Set("a", new LuaValue(1));
 
 		Assert.Equal(["1", "2", "b", "a"], table.Keys.Select(k => k.ToString()));
 		Assert.Equal(["10", "20", "2", "1"], table.Values.Select(v => v.ToString()));
@@ -73,7 +73,7 @@ public class LuaTableTests
 			return table.concat(keys, ',')
 			""");
 
-		Assert.Equal("1,3", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("1,3", result.FirstValue().Str());
 	}
 
 	// ── Traversal under mutation ─────────────────────────────────────
@@ -94,8 +94,8 @@ public class LuaTableTests
 			return visited, left
 			""");
 
-		Assert.Equal(6.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[1]).Value); // 1, 3, 5
+		Assert.Equal(6.0, result[0].Number());
+		Assert.Equal(3.0, result[1].Number()); // 1, 3, 5
 	}
 
 	[Fact]
@@ -112,8 +112,8 @@ public class LuaTableTests
 			return table.concat(seen, ','), next(t) == nil and 1 or 0
 			""");
 
-		Assert.Equal("a,b,c", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal("a,b,c", result[0].Str());
+		Assert.Equal(1.0, result[1].Number());
 	}
 
 	// ── Length and holes ─────────────────────────────────────────────
@@ -128,7 +128,7 @@ public class LuaTableTests
 			return #t
 			""");
 
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(1.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -144,9 +144,9 @@ public class LuaTableTests
 			return before, #t, t[2]
 			""");
 
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal("b", Assert.IsType<LuaString>(result[2]).Value);
+		Assert.Equal(1.0, result[0].Number());
+		Assert.Equal(3.0, result[1].Number());
+		Assert.Equal("b", result[2].Str());
 	}
 
 	[Fact]
@@ -161,9 +161,9 @@ public class LuaTableTests
 			return #t, t[1000000], keys
 			""");
 
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal("x", Assert.IsType<LuaString>(result[1]).Value);
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[2]).Value);
+		Assert.Equal(0.0, result[0].Number());
+		Assert.Equal("x", result[1].Str());
+		Assert.Equal(1.0, result[2].Number());
 	}
 
 	// ── Tombstones and snapshots ─────────────────────────────────────
@@ -174,50 +174,50 @@ public class LuaTableTests
 		var table = new LuaTable();
 		for (int i = 0; i < 1000; i++)
 		{
-			table.Set("k" + i, new LuaNumber(i));
+			table.Set("k" + i, new LuaValue(i));
 			if (i % 2 == 0)
-				table.Set("k" + i, LuaNil.Instance);
+				table.Set("k" + i, LuaValue.Nil);
 		}
 
 		Assert.Equal(500, table.Count);
 		Assert.Equal(500, table.Entries.Count);
 		Assert.Equal(500, table.Keys.Count);
-		Assert.DoesNotContain(table.Entries, e => e.Value is LuaNil);
+		Assert.DoesNotContain(table.Entries, e => e.Value.Type == LuaType.Nil);
 	}
 
 	[Fact]
 	public void Entries_IsSnapshot_DoesNotChangeAfterMutation()
 	{
 		var table = new LuaTable();
-		table.Set("a", new LuaNumber(1));
+		table.Set("a", new LuaValue(1));
 
 		var snapshot = table.Entries;
 
-		table.Set("b", new LuaNumber(2));
-		table.Set("a", LuaNil.Instance);
+		table.Set("b", new LuaValue(2));
+		table.Set("a", LuaValue.Nil);
 
 		Assert.Single(snapshot);
-		Assert.Equal("a", Assert.IsType<LuaString>(snapshot[0].Key).Value);
+		Assert.Equal("a", snapshot[0].Key.Str());
 
 		var current = Assert.Single(table.Entries);
-		Assert.Equal("b", Assert.IsType<LuaString>(current.Key).Value);
+		Assert.Equal("b", current.Key.Str());
 	}
 
 	[Fact]
 	public void Clear_ResetsBothParts()
 	{
 		var table = new LuaTable();
-		table.Set(1, new LuaNumber(1));
-		table.Set(2, new LuaNumber(2));
-		table.Set("x", new LuaNumber(3));
+		table.Set(1, new LuaValue(1));
+		table.Set(2, new LuaValue(2));
+		table.Set("x", new LuaValue(3));
 
 		table.Clear();
 
 		Assert.Equal(0, table.Count);
 		Assert.Equal(0, table.Length);
 		Assert.Empty(table.Entries);
-		Assert.IsType<LuaNil>(table.Get(1));
-		Assert.IsType<LuaNil>(table.Get("x"));
+		table.Get(1).IsNilValue();
+		table.Get("x").IsNilValue();
 	}
 
 	// ── Concurrency ──────────────────────────────────────────────────
@@ -242,6 +242,6 @@ public class LuaTableTests
 			""");
 
 		// 2 * (1 + 2 + ... + 40) = 1640
-		Assert.Equal(1640.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(1640.0, result.FirstValue().Number());
 	}
 }

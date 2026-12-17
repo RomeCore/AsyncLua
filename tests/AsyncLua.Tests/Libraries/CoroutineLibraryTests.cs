@@ -36,8 +36,8 @@ public class CoroutineLibraryTests
 			assert(val == 42, 'expected 42, got ' .. val)
 			return ok, val
 		");
-		Assert.Equal(LuaBoolean.True, result[0]);
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(LuaValue.True, result[0]);
+		Assert.Equal(42.0, result[1].Number());
 	}
 
 	[Fact]
@@ -53,8 +53,8 @@ public class CoroutineLibraryTests
 			assert(val == 42, 'expected 42, got ' .. val)
 			return ok, val
 		");
-		Assert.Equal(LuaBoolean.True, result[0]);
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(LuaValue.True, result[0]);
+		Assert.Equal(42.0, result[1].Number());
 	}
 
 	[Fact]
@@ -76,9 +76,9 @@ public class CoroutineLibraryTests
 
 			return ok1 and ok2, v1, v2
 		");
-		Assert.Equal(LuaBoolean.True, result[0]);
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(120.0, Assert.IsType<LuaNumber>(result[2]).Value);
+		Assert.Equal(LuaValue.True, result[0]);
+		Assert.Equal(10.0, result[1].Number());
+		Assert.Equal(120.0, result[2].Number());
 	}
 
 	[Fact]
@@ -97,11 +97,11 @@ public class CoroutineLibraryTests
 			return v1, v2, v3
 		");
 		// v1 = first yield value = 'a'
-		Assert.Equal("a", Assert.IsType<LuaString>(result[0]).Value);
+		Assert.Equal("a", result[0].Str());
 		// v2 = second yield value = 'b'
-		Assert.Equal("b", Assert.IsType<LuaString>(result[1]).Value);
+		Assert.Equal("b", result[1].Str());
 		// v3 = final result = 'HELLO' .. 'WORLD' = 'HELLOWORLD'
-		Assert.Equal("HELLOWORLD", Assert.IsType<LuaString>(result[2]).Value);
+		Assert.Equal("HELLOWORLD", result[2].Str());
 	}
 
 	// ═══════════════════════════════════════════════════════════════════
@@ -128,11 +128,11 @@ public class CoroutineLibraryTests
 
 			return s1, s2, s3, y, r
 		");
-		Assert.Equal("suspended", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Equal("suspended", Assert.IsType<LuaString>(result[1]).Value);
-		Assert.Equal("dead", Assert.IsType<LuaString>(result[2]).Value);
-		Assert.Equal("inside", Assert.IsType<LuaString>(result[3]).Value);
-		Assert.Equal("done", Assert.IsType<LuaString>(result[4]).Value);
+		Assert.Equal("suspended", result[0].Str());
+		Assert.Equal("suspended", result[1].Str());
+		Assert.Equal("dead", result[2].Str());
+		Assert.Equal("inside", result[3].Str());
+		Assert.Equal("done", result[4].Str());
 	}
 
 	[Fact]
@@ -145,11 +145,11 @@ public class CoroutineLibraryTests
 			local ok2, r2 = await coroutine.resume_async(co)
 			return ok1, r1, ok2, r2
 		");
-		Assert.Equal(LuaBoolean.True, result[0]);
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(LuaBoolean.False, result[2]);
+		Assert.Equal(LuaValue.True, result[0]);
+		Assert.Equal(42.0, result[1].Number());
+		Assert.Equal(LuaValue.False, result[2]);
 		Assert.Equal("cannot resume dead coroutine",
-			Assert.IsType<LuaString>(result[3]).Value);
+			result[3].Str());
 	}
 
 	// ═══════════════════════════════════════════════════════════════════
@@ -167,8 +167,8 @@ public class CoroutineLibraryTests
 			local ok, err = coroutine.resume(co)
 			return ok, err
 		");
-		Assert.Equal(LuaBoolean.False, result[0]);
-		Assert.NotNull(result[1]);
+		Assert.Equal(LuaValue.False, result[0]);
+		Assert.NotEqual(LuaType.Nil, result[1].Type);
 	}
 
 	[Fact]
@@ -184,10 +184,10 @@ public class CoroutineLibraryTests
 			local ok2, v2 = await coroutine.resume_async(co, 'test')
 			return ok1, v1, ok2, v2
 		");
-		Assert.Equal(LuaBoolean.True, result[0]);
-		Assert.Equal("ready", Assert.IsType<LuaString>(result[1]).Value);
-		Assert.Equal(LuaBoolean.False, result[2]);
-		Assert.Contains("fail after", Assert.IsType<LuaString>(result[3]).Value);
+		Assert.Equal(LuaValue.True, result[0]);
+		Assert.Equal("ready", result[1].Str());
+		Assert.Equal(LuaValue.False, result[2]);
+		Assert.Contains("fail after", result[3].Str());
 	}
 
 	[Fact]
@@ -198,8 +198,8 @@ public class CoroutineLibraryTests
 			local co, err = coroutine.create(42)
 			return co, err
 		");
-		Assert.IsType<LuaNil>(result[0]);
-		Assert.Contains("bad argument #1", Assert.IsType<LuaString>(result[1]).Value);
+		result[0].IsNilValue();
+		Assert.Contains("bad argument #1", result[1].Str());
 	}
 
 	[Fact]
@@ -210,8 +210,8 @@ public class CoroutineLibraryTests
 			local ok, err = await coroutine.resume_async('not_a_thread')
 			return ok, err
 		");
-		Assert.IsType<LuaNil>(result[0]);
-		Assert.Contains("bad argument #1", Assert.IsType<LuaString>(result[1]).Value);
+		result[0].IsNilValue();
+		Assert.Contains("bad argument #1", result[1].Str());
 	}
 
 	// ═══════════════════════════════════════════════════════════════════
@@ -233,9 +233,9 @@ public class CoroutineLibraryTests
 			local r3 = await f(20)
 			return r1, r2, r3
 		");
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(30.0, Assert.IsType<LuaNumber>(result[2]).Value);
+		Assert.Equal(1.0, result[0].Number());
+		Assert.Equal(2.0, result[1].Number());
+		Assert.Equal(30.0, result[2].Number());
 	}
 
 	[Fact]
@@ -261,7 +261,7 @@ public class CoroutineLibraryTests
 	{
 		var state = CreateState();
 		var result = await state.ExecuteAsync("return coroutine.running()");
-		Assert.IsType<LuaNil>(result[0]);
+		result[0].IsNilValue();
 	}
 
 	[Fact]
@@ -276,8 +276,8 @@ public class CoroutineLibraryTests
 			local _, tType, isMain = await coroutine.resume_async(co)
 			return tType, isMain
 		");
-		Assert.Equal("thread", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Equal("false", Assert.IsType<LuaString>(result[1]).Value);
+		Assert.Equal("thread", result[0].Str());
+		Assert.Equal("false", result[1].Str());
 	}
 
 	// ═══════════════════════════════════════════════════════════════════
@@ -309,12 +309,12 @@ public class CoroutineLibraryTests
 			return ok1 and ok2 and ok3 and ok4 and ok5,
 			       y1, y2, y3, y4, sum
 		");
-		Assert.Equal(LuaBoolean.True, result[0]);
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result[2]).Value);
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[3]).Value);
-		Assert.Equal(4.0, Assert.IsType<LuaNumber>(result[4]).Value);
-		Assert.Equal(15.0, Assert.IsType<LuaNumber>(result[5]).Value);
+		Assert.Equal(LuaValue.True, result[0]);
+		Assert.Equal(1.0, result[1].Number());
+		Assert.Equal(2.0, result[2].Number());
+		Assert.Equal(3.0, result[3].Number());
+		Assert.Equal(4.0, result[4].Number());
+		Assert.Equal(15.0, result[5].Number());
 	}
 
 	[Fact]
@@ -343,10 +343,10 @@ public class CoroutineLibraryTests
 			assert(final == 'finished')
 			return 'all_ok', #results, results[1], results[19]
 		");
-		Assert.Equal("all_ok", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Equal(19.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[2]).Value);
-		Assert.Equal(19.0, Assert.IsType<LuaNumber>(result[3]).Value);
+		Assert.Equal("all_ok", result[0].Str());
+		Assert.Equal(19.0, result[1].Number());
+		Assert.Equal(1.0, result[2].Number());
+		Assert.Equal(19.0, result[3].Number());
 	}
 
 	// ═══════════════════════════════════════════════════════════════════
@@ -368,8 +368,8 @@ public class CoroutineLibraryTests
 			local ok, r1, r2 = await coroutine.resume_async(co)
 			return ok, r1, r2
 		");
-		Assert.Equal(LuaBoolean.True, result[0]);
-		Assert.Equal("task", Assert.IsType<LuaString>(result[1]).Value);
+		Assert.Equal(LuaValue.True, result[0]);
+		Assert.Equal("task", result[1].Str());
 	}
 
 	// ═══════════════════════════════════════════════════════════════════
@@ -387,7 +387,7 @@ public class CoroutineLibraryTests
 			local _, res = await coroutine.resume_async(co)
 			return res
 		");
-		Assert.Equal(LuaBoolean.True, result.First);
+		Assert.Equal(LuaValue.True, result.FirstValue());
 	}
 
 	[Fact]
@@ -395,7 +395,7 @@ public class CoroutineLibraryTests
 	{
 		var state = CreateState();
 		var result = await state.ExecuteAsync("return coroutine.isyieldable()");
-		Assert.Equal(LuaBoolean.False, result.First);
+		Assert.Equal(LuaValue.False, result.FirstValue());
 	}
 
 	[Fact]
@@ -407,7 +407,7 @@ public class CoroutineLibraryTests
 			coroutine.resume(co)
 			return coroutine.isyieldable(co)
 		");
-		Assert.Equal(LuaBoolean.False, result.First);
+		Assert.Equal(LuaValue.False, result.FirstValue());
 	}
 
 	[Fact]
@@ -421,7 +421,7 @@ public class CoroutineLibraryTests
 			coroutine.resume(co)
 			return coroutine.isyieldable(co)
 		");
-		Assert.Equal(LuaBoolean.False, result.First);
+		Assert.Equal(LuaValue.False, result.FirstValue());
 	}
 
 	[Fact]
@@ -429,7 +429,7 @@ public class CoroutineLibraryTests
 	{
 		var state = CreateState();
 		var result = await state.ExecuteAsync("return coroutine.isyieldable(42)");
-		Assert.Equal(LuaBoolean.False, result.First);
+		Assert.Equal(LuaValue.False, result.FirstValue());
 	}
 
 	// ═══════════════════════════════════════════════════════════════════
@@ -445,7 +445,7 @@ public class CoroutineLibraryTests
 			coroutine.resume(co)
 			return coroutine.close(co)
 		");
-		Assert.Equal(LuaBoolean.True, result.First);
+		Assert.Equal(LuaValue.True, result.FirstValue());
 	}
 
 	[Fact]
@@ -459,8 +459,8 @@ public class CoroutineLibraryTests
 			coroutine.resume(co)
 			return coroutine.close(co), coroutine.status(co)
 		");
-		Assert.Equal(LuaBoolean.True, result[0]);
-		Assert.Equal("dead", Assert.IsType<LuaString>(result[1]).Value);
+		Assert.Equal(LuaValue.True, result[0]);
+		Assert.Equal("dead", result[1].Str());
 	}
 
 	[Fact]
@@ -476,7 +476,7 @@ public class CoroutineLibraryTests
 			-- The close inside fails, but the coroutine completes normally.
 			return res
 		");
-		Assert.Equal(LuaBoolean.False, result.First);
+		Assert.Equal(LuaValue.False, result.FirstValue());
 	}
 
 	[Fact]
@@ -484,8 +484,8 @@ public class CoroutineLibraryTests
 	{
 		var state = CreateState();
 		var result = await state.ExecuteAsync("return coroutine.close('not_a_thread')");
-		Assert.IsType<LuaNil>(result[0]);
-		Assert.Contains("bad argument #1", Assert.IsType<LuaString>(result[1]).Value);
+		result[0].IsNilValue();
+		Assert.Contains("bad argument #1", result[1].Str());
 	}
 
 	[Fact]
@@ -501,8 +501,8 @@ public class CoroutineLibraryTests
 			local ok, err = coroutine.resume(co)
 			return ok, err
 		");
-		Assert.Equal(LuaBoolean.False, result[0]);
-		Assert.Contains("cannot resume dead coroutine", Assert.IsType<LuaString>(result[1]).Value);
+		Assert.Equal(LuaValue.False, result[0]);
+		Assert.Contains("cannot resume dead coroutine", result[1].Str());
 	}
 
 	// ═══════════════════════════════════════════════════════════════════
@@ -514,7 +514,7 @@ public class CoroutineLibraryTests
 	{
 		var state = CreateState();
 		var result = await state.ExecuteAsync("return coroutine.status('not_a_thread')");
-		Assert.Equal("dead", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("dead", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -522,7 +522,7 @@ public class CoroutineLibraryTests
 	{
 		var state = CreateState();
 		var result = await state.ExecuteAsync("return coroutine.status()");
-		Assert.Equal("dead", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("dead", result.FirstValue().Str());
 	}
 
 	// ═══════════════════════════════════════════════════════════════════
@@ -534,8 +534,8 @@ public class CoroutineLibraryTests
 	{
 		var state = CreateState();
 		var result = await state.ExecuteAsync("return coroutine.running()");
-		Assert.IsType<LuaNil>(result[0]);
-		Assert.Equal(LuaBoolean.False, result[1]);
+		result[0].IsNilValue();
+		Assert.Equal(LuaValue.False, result[1]);
 	}
 
 	[Fact]
@@ -550,8 +550,8 @@ public class CoroutineLibraryTests
 			local _, tType, isMain = await coroutine.resume_async(co)
 			return tType, isMain
 		");
-		Assert.Equal("thread", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Equal("false", Assert.IsType<LuaString>(result[1]).Value);
+		Assert.Equal("thread", result[0].Str());
+		Assert.Equal("false", result[1].Str());
 	}
 
 	// ═══════════════════════════════════════════════════════════════════
@@ -572,9 +572,9 @@ public class CoroutineLibraryTests
 			local _, r = coroutine.resume(co)
 			return ok, y, r
 		");
-		Assert.Equal(LuaBoolean.True, result[0]);
-		Assert.IsType<LuaNil>(result[1]);
-		Assert.Equal("done", Assert.IsType<LuaString>(result[2]).Value);
+		Assert.Equal(LuaValue.True, result[0]);
+		result[1].IsNilValue();
+		Assert.Equal("done", result[2].Str());
 	}
 
 	[Fact]
@@ -590,10 +590,10 @@ public class CoroutineLibraryTests
 			local _, r = await coroutine.resume_async(co)
 			return ok, y, r
 		");
-		Assert.Equal(LuaBoolean.True, result[0]);
+		Assert.Equal(LuaValue.True, result[0]);
 		// yield_async with no args should yield nothing → y = nil
-		Assert.IsType<LuaNil>(result[1]);
-		Assert.Equal("done", Assert.IsType<LuaString>(result[2]).Value);
+		result[1].IsNilValue();
+		Assert.Equal("done", result[2].Str());
 	}
 
 	[Fact]
@@ -608,9 +608,9 @@ public class CoroutineLibraryTests
 			local _, a, b, c = await coroutine.resume_async(co)
 			return a, b, c
 		");
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal("two", Assert.IsType<LuaString>(result[1]).Value);
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[2]).Value);
+		Assert.Equal(1.0, result[0].Number());
+		Assert.Equal("two", result[1].Str());
+		Assert.Equal(3.0, result[2].Number());
 	}
 
 	[Fact]
@@ -639,7 +639,7 @@ public class CoroutineLibraryTests
 			local _, r = coroutine.resume(co)
 			return r
 		");
-		Assert.IsType<LuaNil>(result.First);
+		result.FirstValue().IsNilValue();
 	}
 
 	[Fact]
@@ -650,7 +650,7 @@ public class CoroutineLibraryTests
 			local co, err = coroutine.create()
 			return co, err
 		");
-		Assert.IsType<LuaNil>(result[0]);
-		Assert.Contains("bad argument #1", Assert.IsType<LuaString>(result[1]).Value);
+		result[0].IsNilValue();
+		Assert.Contains("bad argument #1", result[1].Str());
 	}
 }

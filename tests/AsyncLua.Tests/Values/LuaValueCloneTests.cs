@@ -18,7 +18,7 @@ public class LuaValueCloneTests
 		var clone = table.DeepClone();
 
 		Assert.NotSame(table, clone);
-		Assert.Same(clone, clone.Get("self"));
+		Assert.Equal(new LuaValue(clone), clone.Get("self"));
 	}
 
 	[Fact]
@@ -27,15 +27,15 @@ public class LuaValueCloneTests
 		// The cycle the old _G skip in DeepClone used to paper over.
 		var metatable = new LuaTable();
 		var value = new LuaTable { Metatable = metatable };
-		metatable.Set(LuaMetatableEvent.Name, new LuaString("owner"));
+		metatable.Set(LuaMetatableEvent.Name, new LuaValue("owner"));
 		metatable.Set("owner", value);
 
 		var clone = value.DeepClone();
 
 		Assert.NotSame(value, clone);
 		Assert.NotNull(clone.Metatable);
-		Assert.Same(clone, clone.Metatable.Get("owner"));
-		Assert.Equal("owner", Assert.IsType<LuaString>(clone.Metatable.Get(LuaMetatableEvent.Name)).Value);
+		Assert.Equal(new LuaValue(clone), clone.Metatable.Get("owner"));
+		Assert.Equal("owner", clone.Metatable.Get(LuaMetatableEvent.Name).Str());
 	}
 
 	[Fact]
@@ -48,8 +48,8 @@ public class LuaValueCloneTests
 
 		var clone = root.DeepClone();
 
-		Assert.NotSame(shared, clone.Get("a"));
-		Assert.Same(clone.Get("a"), clone.Get("b"));
+		Assert.NotEqual(new LuaValue(shared), clone.Get("a"));
+		Assert.Equal(clone.Get("a"), clone.Get("b"));
 	}
 
 	[Fact]
@@ -75,19 +75,19 @@ public class LuaValueCloneTests
 	}
 
 	[Fact]
-	public void DeepClone_EqualLiteralsWithDifferentMetatables_CollapseIntoOne()
+	public void DeepClone_EqualLiterals_StayEqualValues()
 	{
-		// Pinned as it is: the visited map compares by value, so two equal strings are one entry and the second
-		// one's own metatable is dropped. Track by reference instead if per-object metatables must survive.
-		var first = new LuaString("x") { Metatable = new LuaTable() };
-		var second = new LuaString("x") { Metatable = new LuaTable() };
+		// Literals are inline and immutable: cloning copies the value itself, with no metatable to carry over.
+		var first = new LuaValue("x");
+		var second = new LuaValue("x");
 		var table = new LuaTable();
 		table.Set(1, first);
 		table.Set(2, second);
 
 		var clone = table.DeepClone();
 
-		Assert.Same(clone.Get(1), clone.Get(2));
+		Assert.Equal(clone.Get(1), clone.Get(2));
+		Assert.Equal("x", clone.Get(1).Str());
 	}
 
 }

@@ -65,11 +65,11 @@ namespace AsyncLua.Values
 		{
 			var mt = new LuaTable();
 
-			mt.Set(LuaMetatableEvent.Name, new LuaString(type.FullName ?? type.Name));
+			mt.Set(LuaMetatableEvent.Name, new LuaValue(type.FullName ?? type.Name));
 			mt.Set(LuaMetatableEvent.ToString, CreateToStringFunction(type));
 			mt.Set(LuaMetatableEvent.Index, CreateIndexFunction(type));
 			mt.Set(LuaMetatableEvent.NewIndex, CreateNewIndexFunction(type));
-			mt.Set(LuaMetatableEvent.MetaTable, new LuaString("This userdata metatable is protected."));
+			mt.Set(LuaMetatableEvent.MetaTable, new LuaValue("This userdata metatable is protected."));
 
 			var callMethod = FindCallMethod(type);
 			if (callMethod != null)
@@ -131,9 +131,9 @@ namespace AsyncLua.Values
 			return new LuaCallbackFunction(
 				(ctx, args) =>
 				{
-					if (args.Length == 0 || args[0] is not LuaUserData ud)
-						return new LuaTuple(new LuaString(type.FullName ?? type.Name));
-					return new LuaTuple(new LuaString(ud.Target.ToString() ?? ""));
+					if (args.Length == 0 || !args[0].TryGetUserData(out var ud))
+						return [new LuaValue(type.FullName ?? type.Name)];
+					return [new LuaValue(ud.Target.ToString() ?? "")];
 				},
 				"__tostring");
 		}
@@ -242,16 +242,16 @@ namespace AsyncLua.Values
 			return new LuaCallbackFunction(
 				(ctx, args) =>
 				{
-					if (args.Length < 2 || args[0] is not LuaUserData ud)
-						return LuaTuple.Empty;
+					if (args.Length < 2 || !args[0].TryGetUserData(out var ud))
+						return [];
 
 					var key = args[1];
-					if (key is not LuaString keyStr)
-						return LuaTuple.Empty;
+					if (!key.TryGetString(out var keyStr))
+						return [];
 
-					var luaName = keyStr.Value;
+					var luaName = keyStr;
 					if (!lookup.TryGetValue(NormaliseName(luaName), out var memberGroup))
-						return LuaTuple.Empty;
+						return [];
 
 					var target = ud.Target;
 
@@ -264,7 +264,7 @@ namespace AsyncLua.Values
 							{
 								var propValue = prop.GetValue(prop.GetMethod!.IsStatic ? null : target);
 								var converted = LuaValueConverter.ToLuaValue(propValue);
-								return converted is LuaTuple t ? t : new LuaTuple(converted);
+								return [converted];
 							}
 							catch (Exception ex)
 							{
@@ -282,7 +282,7 @@ namespace AsyncLua.Values
 							{
 								var fieldValue = field.GetValue(field.IsStatic ? null : target);
 								var converted = LuaValueConverter.ToLuaValue(fieldValue);
-								return converted is LuaTuple t ? t : new LuaTuple(converted);
+								return [converted];
 							}
 							catch (Exception ex)
 							{
@@ -295,15 +295,15 @@ namespace AsyncLua.Values
 					foreach (var member in memberGroup)
 					{
 						if (member is EventInfo evt)
-							return new LuaTuple(CreateEventAccessor(evt, target));
+							return [CreateEventAccessor(evt, target)];
 					}
 
 					// Methods.
 					var methods = memberGroup.OfType<MethodInfo>().ToArray();
 					if (methods.Length > 0)
-						return new LuaTuple(CreateMethodDispatcher(methods, target));
+						return [CreateMethodDispatcher(methods, target)];
 
-					return LuaTuple.Empty;
+					return [];
 				},
 				"__index");
 		}
@@ -317,18 +317,18 @@ namespace AsyncLua.Values
 			return new LuaCallbackFunction(
 				(ctx, args) =>
 				{
-					if (args.Length < 3 || args[0] is not LuaUserData ud)
-						return LuaTuple.Empty;
+					if (args.Length < 3 || !args[0].TryGetUserData(out var ud))
+						return [];
 
 					var key = args[1];
-					if (key is not LuaString keyStr)
-						return LuaTuple.Empty;
+					if (!key.TryGetString(out var keyStr))
+						return [];
 
 					var value = args[2];
-					var luaName = keyStr.Value;
+					var luaName = keyStr;
 
 					if (!lookup.TryGetValue(NormaliseName(luaName), out var memberGroup))
-						return LuaTuple.Empty;
+						return [];
 
 					var target = ud.Target;
 
@@ -340,7 +340,7 @@ namespace AsyncLua.Values
 							{
 								var converted = LuaValueConverter.ToClrObject(value, prop.PropertyType);
 								prop.SetValue(prop.SetMethod!.IsStatic ? null : target, converted);
-								return LuaTuple.Empty;
+								return [];
 							}
 							catch (Exception ex)
 							{
@@ -354,7 +354,7 @@ namespace AsyncLua.Values
 							{
 								var converted = LuaValueConverter.ToClrObject(value, field.FieldType);
 								field.SetValue(field.IsStatic ? null : target, converted);
-								return LuaTuple.Empty;
+								return [];
 							}
 							catch (Exception ex)
 							{
@@ -363,7 +363,7 @@ namespace AsyncLua.Values
 						}
 					}
 
-					return LuaTuple.Empty;
+					return [];
 				},
 				"__newindex");
 		}
@@ -404,16 +404,16 @@ namespace AsyncLua.Values
 			{
 				try
 				{
-					var ud = args.Length > 0 ? args[0] as LuaUserData : null;
+					LuaUserData? ud = args.Length > 0 && args[0].TryGetUserData(out var udValue) ? udValue : null;
 					var target = ud?.Target;
 					var callArgs = UserDataOverloadResolver.PrepareCallArguments(ctx, method, parameters, args, ud != null ? 1 : 0);
 
 					var result = method.Invoke(target, callArgs);
 					if (returnsVoid)
-						return LuaTuple.Empty;
+						return [];
 
 					var converted = LuaValueConverter.ToLuaValue(result);
-					return converted is LuaTuple t ? t : new LuaTuple(converted);
+					return [converted];
 				}
 				catch (TargetInvocationException tie)
 				{
@@ -432,7 +432,7 @@ namespace AsyncLua.Values
 			{
 				try
 				{
-					var ud = args.Length > 0 ? args[0] as LuaUserData : null;
+					LuaUserData? ud = args.Length > 0 && args[0].TryGetUserData(out var udValue) ? udValue : null;
 					var target = ud?.Target;
 					var callArgs = UserDataOverloadResolver.PrepareCallArguments(ctx, method, parameters, args, ud != null ? 1 : 0);
 
@@ -442,20 +442,23 @@ namespace AsyncLua.Values
 					{
 						await task.ConfigureAwait(false);
 						if (returnsVoid)
-							return LuaTuple.Empty;
+							return [];
 
 						var resultType = result.GetType();
 						if (resultType.IsGenericType)
 						{
 							var resultValue = resultType.GetProperty("Result")?.GetValue(result);
+							// An async method returning LuaValue[] yields multiple results, not one table.
+							if (resultValue is LuaValue[] values)
+								return values;
 							var converted = LuaValueConverter.ToLuaValue(resultValue);
-							return converted is LuaTuple t ? t : new LuaTuple(converted);
+							return [converted];
 						}
 
-						return LuaTuple.Empty;
+						return [];
 					}
 
-					return LuaTuple.Empty;
+					return [];
 				}
 				catch (TargetInvocationException tie)
 				{
@@ -487,10 +490,10 @@ namespace AsyncLua.Values
 			{
 				return new LuaCallbackFunction(async (ctx, args) =>
 				{
-					var ud = args.Length > 0 ? args[0] as LuaUserData : null;
+					LuaUserData? ud = args.Length > 0 && args[0].TryGetUserData(out var udValue) ? udValue : null;
 					var target = ud?.Target ?? staticTarget;
 
-					int argOffset = (ud != null && args.Length > 0 && args[0] is LuaUserData) ? 1 : 0;
+					int argOffset = ud != null ? 1 : 0;
 					var providedArgs = args.Skip(argOffset).ToArray();
 
 					var match = UserDataOverloadResolver.ResolveOverload(methods, providedArgs, out _);
@@ -504,7 +507,7 @@ namespace AsyncLua.Values
 					}
 
 					var callFunc = CreateCallFunction(match);
-					if (callFunc is LuaCallbackFunction lcf)
+					if (callFunc.TryGetFunction(out var fn) && fn is LuaCallbackFunction lcf)
 					{
 						if (lcf.IsAsync)
 							return await lcf.InvokeAsync(ctx, args);
@@ -512,7 +515,7 @@ namespace AsyncLua.Values
 							return lcf.Invoke(ctx, args);
 					}
 
-					return LuaTuple.Empty;
+					return [];
 				},
 				methods[0].Name,
 				isAsync: true);
@@ -521,10 +524,10 @@ namespace AsyncLua.Values
 			{
 				return new LuaCallbackFunction((ctx, args) =>
 				{
-					var ud = args.Length > 0 ? args[0] as LuaUserData : null;
+					LuaUserData? ud = args.Length > 0 && args[0].TryGetUserData(out var udValue) ? udValue : null;
 					var target = ud?.Target ?? staticTarget;
 
-					int argOffset = (ud != null && args.Length > 0 && args[0] is LuaUserData) ? 1 : 0;
+					int argOffset = ud != null ? 1 : 0;
 					var providedArgs = args.Skip(argOffset).ToArray();
 
 					var match = UserDataOverloadResolver.ResolveOverload(methods, providedArgs, out _);
@@ -538,10 +541,10 @@ namespace AsyncLua.Values
 					}
 
 					var callFunc = CreateCallFunction(match);
-					if (callFunc is LuaCallbackFunction lcf)
+					if (callFunc.TryGetFunction(out var fn) && fn is LuaCallbackFunction lcf)
 						return lcf.Invoke(ctx, args);
 
-					return LuaTuple.Empty;
+					return [];
 				},
 				methods[0].Name);
 			}
@@ -553,7 +556,7 @@ namespace AsyncLua.Values
 		{
 			return new LuaCallbackFunction((ctx, args) =>
 			{
-				if (args.Length < 2 || args[1] is not LuaFunction handler)
+				if (args.Length < 2 || !args[1].TryGetFunction(out var handler))
 					throw new LuaRuntimeException("Event handler must be a function.");
 
 				bool add = args.Length < 3 || args[2].ToBoolean();
@@ -572,7 +575,7 @@ namespace AsyncLua.Values
 					throw new LuaRuntimeException($"Event error: {ex.Message}");
 				}
 
-				return LuaTuple.Empty;
+				return [];
 			},
 			evt.Name);
 		}
@@ -618,17 +621,17 @@ namespace AsyncLua.Values
 
 			return new LuaCallbackFunction((ctx, args) =>
 			{
-				if (args.Length == 0 || args[0] is not LuaUserData ud)
-					return new LuaTuple(new LuaNumber(0));
+				if (args.Length == 0 || !args[0].TryGetUserData(out var ud))
+					return [new LuaValue(0)];
 
 				try
 				{
 					var val = countProp.GetValue(ud.Target);
-					return new LuaTuple(new LuaNumber(val is int i ? i : 0));
+					return [new LuaValue(val is int i ? i : 0)];
 				}
 				catch
 				{
-					return new LuaTuple(new LuaNumber(0));
+					return [new LuaValue(0)];
 				}
 			},
 			"__len");
@@ -640,21 +643,21 @@ namespace AsyncLua.Values
 		{
 			return new LuaCallbackFunction((ctx, args) =>
 			{
-				if (args.Length == 0 || args[0] is not LuaUserData ud)
-					return LuaTuple.Empty;
+				if (args.Length == 0 || !args[0].TryGetUserData(out var ud))
+					return [];
 
 				var enumerable = ud.Target as IEnumerable;
 				if (enumerable == null)
-					return LuaTuple.Empty;
+					return [];
 
 				var iter = new LuaCallbackFunction(
 					(ctx2, args2) =>
 					{
-						var ud2 = args2[0] as LuaUserData;
-						var prevIdx = args2[1] as LuaNumber;
+						LuaUserData? ud2 = args2[0].TryGetUserData(out var ud2Value) ? ud2Value : null;
+						double? prevIdx = args2.Length > 1 && args2[1].TryGetNumber(out var prevValue) ? prevValue : null;
 
 						if (ud2?.Target is not IEnumerable en)
-							return new LuaTuple(LuaNil.Instance);
+							return [LuaValue.Nil];
 
 						var enumerator = en.GetEnumerator();
 
@@ -664,24 +667,24 @@ namespace AsyncLua.Values
 							if (!enumerator.MoveNext())
 							{
 								TryDispose(enumerator);
-								return new LuaTuple(LuaNil.Instance);
+								return [LuaValue.Nil];
 							}
 						}
 
 						if (enumerator.MoveNext())
 						{
-							var key = new LuaNumber(start + 1);
+							var key = new LuaValue(start + 1);
 							var val = LuaValueConverter.ToLuaValue(enumerator.Current);
 							TryDispose(enumerator);
-							return new LuaTuple(key, val);
+							return [key, val];
 						}
 
 						TryDispose(enumerator);
-						return new LuaTuple(LuaNil.Instance);
+						return [LuaValue.Nil];
 					},
 					"pairs_iter");
 
-				return new LuaTuple(iter, ud, LuaNil.Instance);
+				return [iter, ud, LuaValue.Nil];
 			},
 			"__pairs");
 		}

@@ -17,178 +17,185 @@ public class StressIntegrationTests
 
 	private static void RegisterLibrary(LuaState state)
 	{
-		state.SetGlobal("print", LuaCallbackFunction.From((LuaValue[] _) => LuaTuple.Empty, "print"));
+		state.SetGlobal("print", LuaCallbackFunction.From((LuaValue[] _) => [], "print"));
 		state.SetGlobal("type", new LuaCallbackFunction(
 			(ctx, args) => args.Length == 0
-				? new LuaTuple(new LuaString("nil"))
-				: new LuaTuple(new LuaString(args[0].TypeName)), "type"));
+				? [new LuaValue("nil")]
+				: [new LuaValue(args[0].TypeName)], "type"));
 		state.SetGlobal("tostring", new LuaCallbackFunction(
 			(ctx, args) => args.Length == 0
-				? new LuaTuple(new LuaString("nil"))
-				: new LuaTuple(new LuaString(args[0].ToString())), "tostring"));
+				? [new LuaValue("nil")]
+				: [new LuaValue(args[0].ToString())], "tostring"));
 		state.SetGlobal("tonumber", new LuaCallbackFunction(
 			(ctx, args) =>
 			{
 				if (args.Length == 0 || !args[0].TryToNumber(out var n))
-					return new LuaTuple(LuaNil.Instance);
-				return new LuaTuple(new LuaNumber(n));
+					return [LuaValue.Nil];
+				return [new LuaValue(n)];
 			}, "tonumber"));
 		state.SetGlobal("assert", new LuaCallbackFunction(
 			(ctx, args) =>
 			{
 				if (args.Length > 0 && !args[0].ToBoolean())
 					throw new LuaRuntimeException(args.Length > 1 ? args[1].ToString() : "assertion failed!");
-				return args.Length > 0 ? new LuaTuple(args) : LuaTuple.Empty;
+				return args.Length > 0 ? args : [];
 			}, "assert"));
 		state.SetGlobal("error", new LuaCallbackFunction(
 			new LuaCallbackFunction.CallbackDelegate((ctx, args) =>
 				throw new LuaRuntimeException(args.Length > 0 ? args[0].ToString() : "error")), "error"));
 
 		var math = new LuaTable();
-		state.Globals.Set(new LuaString("math"), math);
-		math.Set(new LuaString("sqrt"), new LuaCallbackFunction(
-			(ctx, args) => new LuaTuple(new LuaNumber(Math.Sqrt(((LuaNumber)args[0]).Value))), "math.sqrt"));
-		math.Set(new LuaString("floor"), new LuaCallbackFunction(
-			(ctx, args) => new LuaTuple(new LuaNumber(Math.Floor(((LuaNumber)args[0]).Value))), "math.floor"));
-		math.Set(new LuaString("abs"), new LuaCallbackFunction(
-			(ctx, args) => new LuaTuple(new LuaNumber(Math.Abs(((LuaNumber)args[0]).Value))), "math.abs"));
-		math.Set(new LuaString("max"), new LuaCallbackFunction(
-			(ctx, args) => new LuaTuple(new LuaNumber(
-				Math.Max(((LuaNumber)args[0]).Value, ((LuaNumber)args[1]).Value))), "math.max"));
-		math.Set(new LuaString("min"), new LuaCallbackFunction(
-			(ctx, args) => new LuaTuple(new LuaNumber(
-				Math.Min(((LuaNumber)args[0]).Value, ((LuaNumber)args[1]).Value))), "math.min"));
+		state.Globals.Set(new LuaValue("math"), math);
+		math.Set(new LuaValue("sqrt"), new LuaCallbackFunction(
+			(ctx, args) => [new LuaValue(Math.Sqrt(args[0].Number()))], "math.sqrt"));
+		math.Set(new LuaValue("floor"), new LuaCallbackFunction(
+			(ctx, args) => [new LuaValue(Math.Floor(args[0].Number()))], "math.floor"));
+		math.Set(new LuaValue("abs"), new LuaCallbackFunction(
+			(ctx, args) => [new LuaValue(Math.Abs(args[0].Number()))], "math.abs"));
+		math.Set(new LuaValue("max"), new LuaCallbackFunction(
+			(ctx, args) => [new LuaValue(
+				Math.Max(args[0].Number(), args[1].Number()))], "math.max"));
+		math.Set(new LuaValue("min"), new LuaCallbackFunction(
+			(ctx, args) => [new LuaValue(
+				Math.Min(args[0].Number(), args[1].Number()))], "math.min"));
 
 		state.SetGlobal("ipairs", new LuaCallbackFunction(
 			(ctx, args) =>
 			{
-				if (args.Length == 0 || args[0] is not LuaTable t)
-					return new LuaTuple(LuaNil.Instance);
+				if (args.Length == 0 || args[0].Type != LuaType.Table)
+					return [LuaValue.Nil];
+				var t = args[0].AsTable();
 				var iter = new LuaCallbackFunction(
 					(ctx2, args2) =>
 					{
-						var tbl = (LuaTable)args2[0];
+						var tbl = args2[0].AsTable();
 						var prev = args2[1];
-						int idx = prev is LuaNil ? 1 : (int)((LuaNumber)prev).Value + 1;
+						int idx = prev.Type == LuaType.Nil ? 1 : (int)prev.Number() + 1;
 						var val = tbl.Get(idx);
-						if (val is LuaNil) return new LuaTuple(LuaNil.Instance);
-						return new LuaTuple(new LuaNumber(idx), val);
+						if (val.Type == LuaType.Nil) return [LuaValue.Nil];
+						return [new LuaValue(idx), val];
 					}, "ipairs_iter");
-				return new LuaTuple(iter, t, new LuaNumber(0));
+				return [iter, t, new LuaValue(0)];
 			}, "ipairs"));
 
 		state.SetGlobal("pairs", new LuaCallbackFunction(
 			(ctx, args) =>
 			{
-				if (args.Length == 0 || args[0] is not LuaTable t)
-					return new LuaTuple(LuaNil.Instance);
+				if (args.Length == 0 || args[0].Type != LuaType.Table)
+					return [LuaValue.Nil];
+				var t = args[0].AsTable();
 				var nextFunc = new LuaCallbackFunction(
 					(ctx2, args2) =>
 					{
-						var tbl = (LuaTable)args2[0];
+						var tbl = args2[0].AsTable();
 						var prevKey = args2[1];
-						LuaValue? foundKey = null;
-						LuaValue? foundVal = null;
-						bool prevFound = prevKey is LuaNil;
+						var foundKey = LuaValue.Nil;
+						var foundVal = LuaValue.Nil;
+						bool prevFound = prevKey.Type == LuaType.Nil;
 						foreach (var kvp in tbl)
 						{
 							if (prevFound) { foundKey = kvp.Key; foundVal = kvp.Value; break; }
 							if (kvp.Key.Equals(prevKey)) prevFound = true;
 						}
-						if (foundKey is null) return new LuaTuple(LuaNil.Instance);
-						return new LuaTuple(foundKey, foundVal!);
+						if (foundKey.IsNil) return [LuaValue.Nil];
+						return [foundKey, foundVal];
 					}, "next");
-				return new LuaTuple(nextFunc, t, LuaNil.Instance);
+				return [nextFunc, t, LuaValue.Nil];
 			}, "pairs"));
 
 		// string functions
 		var strLib = new LuaTable();
-		state.Globals.Set(new LuaString("string"), strLib);
-			strLib.Set(new LuaString("sub"), new LuaCallbackFunction(
+		state.Globals.Set(new LuaValue("string"), strLib);
+			strLib.Set(new LuaValue("sub"), new LuaCallbackFunction(
 			(ctx, args) =>
 			{
 				var s = args[0].ToString();
-				var start = Math.Max(1, (int)((LuaNumber)args[1]).Value) - 1;
-				var endIdx = args.Length > 2 ? (int)((LuaNumber)args[2]).Value : s.Length;
+				var start = Math.Max(1, (int)args[1].Number()) - 1;
+				var endIdx = args.Length > 2 ? (int)args[2].Number() : s.Length;
 				var count = Math.Min(endIdx, s.Length) - start;
-				return new LuaTuple(new LuaString(s.Substring(start, count)));
+				return [new LuaValue(s.Substring(start, count))];
 			}, "string.sub"));
-		strLib.Set(new LuaString("len"), new LuaCallbackFunction(
-			(ctx, args) => new LuaTuple(new LuaNumber(args[0].ToString().Length)), "string.len"));
+		strLib.Set(new LuaValue("len"), new LuaCallbackFunction(
+			(ctx, args) => [new LuaValue(args[0].ToString().Length)], "string.len"));
 
 		// table.concat
 		state.SetGlobal("table_concat", new LuaCallbackFunction(
 			(ctx, args) =>
 			{
-				if (args.Length < 1 || args[0] is not LuaTable tbl)
-					return new LuaTuple(new LuaString(""));
+				if (args.Length < 1 || args[0].Type != LuaType.Table)
+					return [new LuaValue("")];
+				var tbl = args[0].AsTable();
 				var sep = args.Length > 1 ? args[1].ToString() : "";
 				var parts = new System.Collections.Generic.List<string>();
 				for (int i = 1; ; i++)
 				{
 					var v = tbl.Get(i);
-					if (v is LuaNil) break;
+					if (v.Type == LuaType.Nil) break;
 					parts.Add(v.ToString());
 				}
-				return new LuaTuple(new LuaString(string.Join(sep, parts)));
+				return [new LuaValue(string.Join(sep, parts))];
 			}, "table_concat"));
 
 		// table.insert
 		state.SetGlobal("table_insert", new LuaCallbackFunction(
 			(ctx, args) =>
 			{
-				if (args.Length < 2 || args[0] is not LuaTable tbl) return LuaTuple.Empty;
+				if (args.Length < 2 || args[0].Type != LuaType.Table)
+					return [];
+				var tbl = args[0].AsTable();
 				if (args.Length == 2)
 					tbl.Set(tbl.Length + 1, args[1]);
 				else
 				{
-					var pos = (int)((LuaNumber)args[1]).Value;
+					var pos = (int)args[1].Number();
 					int len = tbl.Length;
 					for (int i = len; i >= pos; i--)
 						tbl.Set(i + 1, tbl.Get(i));
 					tbl.Set(pos, args[2]);
 				}
-				return LuaTuple.Empty;
+				return [];
 			}, "table_insert"));
 
 		// Metatable functions
 		state.SetGlobal("setmetatable", new LuaCallbackFunction(
 			(ctx, args) =>
 			{
-				if (args.Length < 1) return new LuaTuple(LuaNil.Instance);
+				if (args.Length < 1) return [LuaValue.Nil];
 				var target = args[0];
-				if (args.Length < 2 || args[1] is LuaNil)
-					target.Metatable = null;
-				else if (args[1] is LuaTable mtTable)
-					target.Metatable = mtTable;
-				return new LuaTuple(target);
+				if (args.Length < 2 || args[1].Type == LuaType.Nil)
+					target.AsObject().Metatable = null;
+				else if (args[1].Type == LuaType.Table)
+					target.AsObject().Metatable = args[1].AsTable();
+				return [target];
 			}, "setmetatable"));
 		state.SetGlobal("getmetatable", new LuaCallbackFunction(
 			(ctx, args) =>
 			{
-				if (args.Length == 0) return new LuaTuple(LuaNil.Instance);
-				var mt = args[0].Metatable;
-				if (mt == null) return new LuaTuple(LuaNil.Instance);
-				return new LuaTuple(mt);
+				if (args.Length == 0) return [LuaValue.Nil];
+				var mt = args[0].Type is LuaType.Table or LuaType.Function or LuaType.UserData or LuaType.Thread ? args[0].AsObject().Metatable : null;
+				if (mt == null) return [LuaValue.Nil];
+				return [mt];
 			}, "getmetatable"));
 		state.SetGlobal("rawget", new LuaCallbackFunction(
 			(ctx, args) =>
 			{
-				if (args.Length < 2 || args[0] is not LuaTable table)
-					return new LuaTuple(LuaNil.Instance);
-				return new LuaTuple(table.Get(args[1]));
+				if (args.Length < 2 || args[0].Type != LuaType.Table)
+					return [LuaValue.Nil];
+				var table = args[0].AsTable();
+				return [table.Get(args[1])];
 			}, "rawget"));
 		state.SetGlobal("rawset", new LuaCallbackFunction(
 			(ctx, args) =>
 			{
-				if (args.Length < 3 || args[0] is not LuaTable table)
-					return new LuaTuple(LuaNil.Instance);
+				if (args.Length < 3 || args[0].Type != LuaType.Table)
+					return [LuaValue.Nil];
+				var table = args[0].AsTable();
 				table.Set(args[1], args[2]);
-				return new LuaTuple(table);
+				return [table];
 			}, "rawset"));
 	}
 
-	private static LuaTuple Execute(LuaState state, string code) => state.Execute(code);
+	private static LuaValue[] Execute(LuaState state, string code) => state.Execute(code);
 
 	[Fact]
 	public void LargeTable_BuildTableWith1000Entries_IteratesCorrectly()
@@ -207,9 +214,9 @@ public class StressIntegrationTests
 			for i = 1, #t do sum2 = sum2 + t[i] end
 			return #t, sum, sum2
 		");
-		Assert.Equal(1000.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(333833500.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(333833500.0, Assert.IsType<LuaNumber>(result[2]).Value);
+		Assert.Equal(1000.0, result[0].Number());
+		Assert.Equal(333833500.0, result[1].Number());
+		Assert.Equal(333833500.0, result[2].Number());
 	}
 
 	[Fact]
@@ -224,8 +231,8 @@ public class StressIntegrationTests
 			for k, v in pairs(t) do sum = sum + v; count = count + 1 end
 			return count, sum
 		");
-		Assert.Equal(500.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(375750.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(500.0, result[0].Number());
+		Assert.Equal(375750.0, result[1].Number());
 	}
 
 	[Fact]
@@ -248,9 +255,9 @@ public class StressIntegrationTests
 			countLeaves(root)
 			return leafCount, root.value, root.children[1].value
 		");
-		Assert.Equal(243.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(5.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(4.0, Assert.IsType<LuaNumber>(result[2]).Value);
+		Assert.Equal(243.0, result[0].Number());
+		Assert.Equal(5.0, result[1].Number());
+		Assert.Equal(4.0, result[2].Number());
 	}
 
 	[Fact]
@@ -264,9 +271,9 @@ public class StressIntegrationTests
 			end
 			return factorialTail(5, 1), factorialTail(10, 1), factorialTail(15, 1)
 		");
-		Assert.Equal(120.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(3628800.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(1307674368000.0, Assert.IsType<LuaNumber>(result[2]).Value);
+		Assert.Equal(120.0, result[0].Number());
+		Assert.Equal(3628800.0, result[1].Number());
+		Assert.Equal(1307674368000.0, result[2].Number());
 	}
 
 	[Fact]
@@ -288,10 +295,10 @@ public class StressIntegrationTests
 			       isEven(11) and 1 or 0,
 			       isOdd(11) and 1 or 0
 		");
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result[2]).Value);
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[3]).Value);
+		Assert.Equal(1.0, result[0].Number());
+		Assert.Equal(0.0, result[1].Number());
+		Assert.Equal(0.0, result[2].Number());
+		Assert.Equal(1.0, result[3].Number());
 	}
 
 	[Fact]
@@ -306,10 +313,10 @@ public class StressIntegrationTests
 			end
 			return ack(0, 5), ack(1, 3), ack(2, 2), ack(3, 1)
 		");
-		Assert.Equal(6.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(5.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(7.0, Assert.IsType<LuaNumber>(result[2]).Value);
-		Assert.Equal(13.0, Assert.IsType<LuaNumber>(result[3]).Value);
+		Assert.Equal(6.0, result[0].Number());
+		Assert.Equal(5.0, result[1].Number());
+		Assert.Equal(7.0, result[2].Number());
+		Assert.Equal(13.0, result[3].Number());
 	}
 
 	[Fact]
@@ -332,9 +339,9 @@ public class StressIntegrationTests
 			for idx = 1, #found do sumI = sumI + found[idx].i end
 			return #found, found[1].i, found[1].j, sumI
 		");
-		Assert.True(((LuaNumber)result[0]).Value >= 2);
-		Assert.Equal(8.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(7.0, Assert.IsType<LuaNumber>(result[2]).Value);
+		Assert.True(result[0].Number() >= 2);
+		Assert.Equal(8.0, result[1].Number());
+		Assert.Equal(7.0, result[2].Number());
 	}
 
 	[Fact]
@@ -368,9 +375,9 @@ public class StressIntegrationTests
 			local ok2, _ = parse('abcx')
 			return ok1 and 1 or 0, #acc1, ok2 and 1 or 0
 		");
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(6.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result[2]).Value);
+		Assert.Equal(1.0, result[0].Number());
+		Assert.Equal(6.0, result[1].Number());
+		Assert.Equal(0.0, result[2].Number());
 	}
 
 	[Fact]
@@ -384,8 +391,8 @@ public class StressIntegrationTests
 			function sum3(a, b, c) return a + b + c end
 			return wrap(sum3, 10, 20, 30), wrap(sum3, 5, 5, 5)
 		");
-		Assert.Equal(60.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(15.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(60.0, result[0].Number());
+		Assert.Equal(15.0, result[1].Number());
 	}
 
 	[Fact]
@@ -398,12 +405,12 @@ public class StressIntegrationTests
 			local t = { multi() }
 			return a, b, c, #t, t[1], t[5]
 		");
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[2]).Value);
-		Assert.Equal(5.0, Assert.IsType<LuaNumber>(result[3]).Value);
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[4]).Value);
-		Assert.Equal(5.0, Assert.IsType<LuaNumber>(result[5]).Value);
+		Assert.Equal(1.0, result[0].Number());
+		Assert.Equal(2.0, result[1].Number());
+		Assert.Equal(3.0, result[2].Number());
+		Assert.Equal(5.0, result[3].Number());
+		Assert.Equal(1.0, result[4].Number());
+		Assert.Equal(5.0, result[5].Number());
 	}
 
 	[Fact]
@@ -420,11 +427,11 @@ public class StressIntegrationTests
 			repeat c4 = c4 + 1 until true
 			return type(r1), c1, c2, c3, c4
 		");
-		Assert.Equal("nil", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result[2]).Value);
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result[3]).Value);
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[4]).Value);
+		Assert.Equal("nil", result[0].Str());
+		Assert.Equal(0.0, result[1].Number());
+		Assert.Equal(0.0, result[2].Number());
+		Assert.Equal(0.0, result[3].Number());
+		Assert.Equal(1.0, result[4].Number());
 	}
 
 	[Fact]
@@ -441,9 +448,9 @@ public class StressIntegrationTests
 			       (0 and true or false) and 1 or 0,
 			       ('' and true or false) and 1 or 0
 		");
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[0]).Value); Assert.Equal(0.0, Assert.IsType<LuaNumber>(result[1]).Value); Assert.Equal(0.0, Assert.IsType<LuaNumber>(result[2]).Value);
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[3]).Value); Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[4]).Value); Assert.Equal(0.0, Assert.IsType<LuaNumber>(result[5]).Value);
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[6]).Value); Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[7]).Value);
+		Assert.Equal(1.0, result[0].Number()); Assert.Equal(0.0, result[1].Number()); Assert.Equal(0.0, result[2].Number());
+		Assert.Equal(1.0, result[3].Number()); Assert.Equal(1.0, result[4].Number()); Assert.Equal(0.0, result[5].Number());
+		Assert.Equal(1.0, result[6].Number()); Assert.Equal(1.0, result[7].Number());
 	}
 
 	[Fact]
@@ -458,9 +465,9 @@ public class StressIntegrationTests
 			       (a > 0) and 1 or 0
 		");
 		// NaN == NaN should always be false in Lua.
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result[2]).Value);
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result[3]).Value);
+		Assert.Equal(0.0, result[1].Number());
+		Assert.Equal(0.0, result[2].Number());
+		Assert.Equal(0.0, result[3].Number());
 	}
 
 	[Fact]
@@ -477,8 +484,8 @@ public class StressIntegrationTests
 			local r7 = 10 // 3
 			return r1, r2, r3 and 1 or 0, r4, r5, string.len(r6), r7
 		");
-		Assert.Equal(14.0, Assert.IsType<LuaNumber>(result[0]).Value); Assert.Equal(512.0, Assert.IsType<LuaNumber>(result[1]).Value); Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[2]).Value);
-		Assert.Equal(-4.0, Assert.IsType<LuaNumber>(result[3]).Value); Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[4]).Value); Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[5]).Value); Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[6]).Value);
+		Assert.Equal(14.0, result[0].Number()); Assert.Equal(512.0, result[1].Number()); Assert.Equal(1.0, result[2].Number());
+		Assert.Equal(-4.0, result[3].Number()); Assert.Equal(3.0, result[4].Number()); Assert.Equal(3.0, result[5].Number()); Assert.Equal(3.0, result[6].Number());
 	}
 
 	[Fact]
@@ -495,10 +502,10 @@ public class StressIntegrationTests
 			       1 << 70,
 			       1 >> 70
 		");
-		Assert.Equal(15.0, Assert.IsType<LuaNumber>(result[0]).Value); Assert.Equal(255.0, Assert.IsType<LuaNumber>(result[1]).Value); Assert.Equal(240.0, Assert.IsType<LuaNumber>(result[2]).Value);
-		Assert.Equal(16.0, Assert.IsType<LuaNumber>(result[3]).Value); Assert.Equal(16.0, Assert.IsType<LuaNumber>(result[4]).Value);
-		Assert.Equal(305419896.0, Assert.IsType<LuaNumber>(result[5]).Value);
-		Assert.Equal(64.0, Assert.IsType<LuaNumber>(result[6]).Value); Assert.Equal(0.0, Assert.IsType<LuaNumber>(result[7]).Value);
+		Assert.Equal(15.0, result[0].Number()); Assert.Equal(255.0, result[1].Number()); Assert.Equal(240.0, result[2].Number());
+		Assert.Equal(16.0, result[3].Number()); Assert.Equal(16.0, result[4].Number());
+		Assert.Equal(305419896.0, result[5].Number());
+		Assert.Equal(64.0, result[6].Number()); Assert.Equal(0.0, result[7].Number());
 	}
 
 	[Fact]
@@ -520,8 +527,8 @@ public class StressIntegrationTests
 			end)
 			return fibCache[10], fibCache[20], fibCache[30], fibCache[10]
 		");
-		Assert.Equal(55.0, Assert.IsType<LuaNumber>(result[0]).Value); Assert.Equal(6765.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(832040.0, Assert.IsType<LuaNumber>(result[2]).Value); Assert.Equal(55.0, Assert.IsType<LuaNumber>(result[3]).Value);
+		Assert.Equal(55.0, result[0].Number()); Assert.Equal(6765.0, result[1].Number());
+		Assert.Equal(832040.0, result[2].Number()); Assert.Equal(55.0, result[3].Number());
 	}
 
 	[Fact]
@@ -548,9 +555,9 @@ public class StressIntegrationTests
 			bus('data', 'hello'); bus('data', 'world'); bus('error', 'boom')
 			return #results, results[1], results[#results]
 		");
-		Assert.Equal(5.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal("got:hello", Assert.IsType<LuaString>(result[1]).Value);
-		Assert.Equal("err:boom", Assert.IsType<LuaString>(result[2]).Value);
+		Assert.Equal(5.0, result[0].Number());
+		Assert.Equal("got:hello", result[1].Str());
+		Assert.Equal("err:boom", result[2].Str());
 	}
 
 	[Fact]
@@ -569,9 +576,9 @@ public class StressIntegrationTests
 			local expected = (2 ^ 6) - 1
 			return #moves, expected, moves[1], moves[expected]
 		");
-		Assert.Equal(63.0, Assert.IsType<LuaNumber>(result[0]).Value); Assert.Equal(63.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal("A->B", Assert.IsType<LuaString>(result[2]).Value);
-		Assert.Equal("B->C", Assert.IsType<LuaString>(result[3]).Value);
+		Assert.Equal(63.0, result[0].Number()); Assert.Equal(63.0, result[1].Number());
+		Assert.Equal("A->B", result[2].Str());
+		Assert.Equal("B->C", result[3].Str());
 	}
 
 	[Fact]
@@ -586,19 +593,19 @@ public class StressIntegrationTests
 			return tab
 		");
 
-		var table = Assert.IsType<LuaTable>(result.First);
+		var table = result.FirstValue().Table();
 
-		var func1 = Assert.IsType<LuaFunction>(table.Get("foo"), exactMatch: false);
-		var func2 = Assert.IsType<LuaFunction>(table.Get("bar"), exactMatch: false);
-		var func3 = Assert.IsType<LuaFunction>(table.Get("baz"), exactMatch: false);
+		var func1 = table.Get("foo").Function();
+		var func2 = table.Get("bar").Function();
+		var func3 = table.Get("baz").Function();
 
-		var res1 = Assert.IsType<LuaNumber>(func1.Invoke(state.CreateContext(), table).First);
-		var res2 = Assert.IsType<LuaNumber>(func2.Invoke(state.CreateContext(), table).First);
-		var res3 = Assert.IsType<LuaNumber>(func3.Invoke(state.CreateContext(), table).First);
+		var res1 = func1.Invoke(state.CreateContext(), table).FirstValue().Number();
+		var res2 = func2.Invoke(state.CreateContext(), table).FirstValue().Number();
+		var res3 = func3.Invoke(state.CreateContext(), table).FirstValue().Number();
 
-		Assert.Equal(1, res1.Value);
-		Assert.Equal(2, res2.Value);
-		Assert.Equal(3, res3.Value);
+		Assert.Equal(1, res1);
+		Assert.Equal(2, res2);
+		Assert.Equal(3, res3);
 	}
 
 	[Fact]
@@ -616,20 +623,20 @@ public class StressIntegrationTests
 			return root, plain()
 			""");
 
-		var root = Assert.IsType<LuaTable>(result[0]);
-		var inner = Assert.IsType<LuaTable>(root.Get("inner"));
-		var deep = Assert.IsType<LuaTable>(inner.Get("deep"));
+		var root = result[0].Table();
+		var inner = root.Get("inner").Table();
+		var deep = inner.Get("deep").Table();
 
-		var bump = Assert.IsType<LuaFunction>(inner.Get("bump"), exactMatch: false);
-		var get = Assert.IsType<LuaFunction>(inner.Get("get"), exactMatch: false);
-		var more = Assert.IsType<LuaFunction>(deep.Get("more"), exactMatch: false);
-		var method = Assert.IsType<LuaFunction>(root.Get("method"), exactMatch: false);
+		var bump = inner.Get("bump").Function();
+		var get = inner.Get("get").Function();
+		var more = deep.Get("more").Function();
+		var method = root.Get("method").Function();
 
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(bump.Invoke(state.CreateContext(), inner).First).Value);
-		Assert.Equal(77.0, Assert.IsType<LuaNumber>(get.Invoke(state.CreateContext(), inner).First).Value);
-		Assert.Equal(30.0, Assert.IsType<LuaNumber>(more.Invoke(state.CreateContext(), deep).First).Value);
-		Assert.Equal(40.0, Assert.IsType<LuaNumber>(method.Invoke(state.CreateContext(), root).First).Value);
-		Assert.Equal(50.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(10.0, bump.Invoke(state.CreateContext(), inner).FirstValue().Number());
+		Assert.Equal(77.0, get.Invoke(state.CreateContext(), inner).FirstValue().Number());
+		Assert.Equal(30.0, more.Invoke(state.CreateContext(), deep).FirstValue().Number());
+		Assert.Equal(40.0, method.Invoke(state.CreateContext(), root).FirstValue().Number());
+		Assert.Equal(50.0, result[1].Number());
 	}
 
 	[Fact]
@@ -650,12 +657,12 @@ public class StressIntegrationTests
 			return str1, str2, mul1, mul2, mul3, ext1
 			""");
 
-		var str1 = Assert.IsType<LuaString>(result[0]).Value;
-		var str2 = Assert.IsType<LuaString>(result[1]).Value;
-		var mul1 = Assert.IsType<LuaString>(result[2]).Value;
-		var mul2 = Assert.IsType<LuaString>(result[3]).Value;
-		var mul3 = Assert.IsType<LuaString>(result[4]).Value;
-		var ext1 = Assert.IsType<LuaString>(result[5]).Value;
+		var str1 = result[0].Str();
+		var str2 = result[1].Str();
+		var mul1 = result[2].Str();
+		var mul2 = result[3].Str();
+		var mul3 = result[4].Str();
+		var ext1 = result[5].Str();
 
 		Assert.Equal("Hello, world's!", str1);
 		Assert.Equal("It\"s a sunny day.", str2);
@@ -684,7 +691,7 @@ public class StressIntegrationTests
 
 		state.SetGlobal("echo", new LuaCallbackFunction((ctx, args) =>
 		{
-			return new LuaTuple(args);
+			return args;
 		}, "echo"));
 
 		var result = Execute(state, """
@@ -697,12 +704,12 @@ public class StressIntegrationTests
 			return t1, t2, t3, t4, t5, t6
 			""");
 
-		var t1 = Assert.IsType<LuaTable>(result[0]);
-		var t2 = Assert.IsType<LuaTable>(result[1]);
-		var t3 = Assert.IsType<LuaTable>(result[2]);
-		var t4 = Assert.IsType<LuaTable>(result[3]);
-		var t5 = Assert.IsType<LuaTable>(result[4]);
-		var t6 = Assert.IsType<LuaTable>(result[5]);
+		var t1 = result[0].Table();
+		var t2 = result[1].Table();
+		var t3 = result[2].Table();
+		var t4 = result[3].Table();
+		var t5 = result[4].Table();
+		var t6 = result[5].Table();
 
 		static string?[] Strings(LuaTable table) => table.Entries.OrderBy(e => e.Key.TryToNumber())
 			.Select(v => v.Value.TryToString()).ToArray();
@@ -727,11 +734,11 @@ public class StressIntegrationTests
 			return a + b, #t, u.x, sum(), f()
 			""");
 
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[2]).Value);
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[3]).Value);
-		Assert.Equal(20.0, Assert.IsType<LuaNumber>(result[4]).Value);
+		Assert.Equal(3.0, result[0].Number());
+		Assert.Equal(0.0, result[1].Number());
+		Assert.Equal(3.0, result[2].Number());
+		Assert.Equal(3.0, result[3].Number());
+		Assert.Equal(20.0, result[4].Number());
 	}
 
 	[Fact]
@@ -750,11 +757,11 @@ public class StressIntegrationTests
 			return total, #calls, calls[1], calls[2], x
 			""");
 
-		Assert.Equal(24.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[2]).Value);
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result[3]).Value);
-		Assert.Equal(20.0, Assert.IsType<LuaNumber>(result[4]).Value);
+		Assert.Equal(24.0, result[0].Number());
+		Assert.Equal(2.0, result[1].Number());
+		Assert.Equal(1.0, result[2].Number());
+		Assert.Equal(2.0, result[3].Number());
+		Assert.Equal(20.0, result[4].Number());
 	}
 
 	[Fact]
@@ -770,10 +777,10 @@ public class StressIntegrationTests
 			return v, count({ a = 1, b = 2, c = 3 }), classify(5), classify(-5)
 			""");
 
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[2]).Value);
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result[3]).Value);
+		Assert.Equal(42.0, result[0].Number());
+		Assert.Equal(3.0, result[1].Number());
+		Assert.Equal(1.0, result[2].Number());
+		Assert.Equal(0.0, result[3].Number());
 	}
 
 	[Fact]
@@ -787,10 +794,10 @@ public class StressIntegrationTests
 			return a, b, c, d, f
 			""");
 
-		Assert.Equal(6.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[2]).Value);
-		Assert.Equal(4.0, Assert.IsType<LuaNumber>(result[3]).Value);
-		Assert.Equal(6.0, Assert.IsType<LuaNumber>(result[4]).Value);
+		Assert.Equal(6.0, result[0].Number());
+		Assert.Equal(2.0, result[1].Number());
+		Assert.Equal(3.0, result[2].Number());
+		Assert.Equal(4.0, result[3].Number());
+		Assert.Equal(6.0, result[4].Number());
 	}
 }

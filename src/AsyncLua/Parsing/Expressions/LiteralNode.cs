@@ -14,6 +14,6 @@ namespace AsyncLua.Parsing.Expressions
 		/// <summary>
 		/// Gets or sets the literal value.
 		/// </summary>
-		public LuaValue Literal { get; set; } = null!;
+		public LuaValue Literal { get; set; }
 	}
 }

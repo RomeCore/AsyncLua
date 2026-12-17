@@ -15,12 +15,12 @@ public class RegisterStressTests
 		return new LuaState().LoadDefaultLibraries();
 	}
 
-	private static LuaTuple Execute(LuaState state, string code)
+	private static LuaValue[] Execute(LuaState state, string code)
 	{
 		return state.Execute(code);
 	}
 
-	private static async Task<LuaTuple> ExecuteAsync(LuaState state, string code)
+	private static async Task<LuaValue[]> ExecuteAsync(LuaState state, string code)
 	{
 		return await state.ExecuteAsync(code);
 	}
@@ -70,7 +70,7 @@ public class RegisterStressTests
 
 		Assert.Single(result);
 		// Allow tolerance for floating-point rounding on huge numbers.
-		Assert.Equal(expected, Assert.IsType<LuaNumber>(result[0]).Value, expected * 1e-14);
+		Assert.Equal(expected, result[0].Number(), expected * 1e-14);
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -109,7 +109,7 @@ public class RegisterStressTests
 		double expected = 119800.0;
 
 		Assert.Single(result);
-		Assert.Equal(expected, Assert.IsType<LuaNumber>(result[0]).Value, 0.0);
+		Assert.Equal(expected, result[0].Number(), 0.0);
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -156,7 +156,7 @@ public class RegisterStressTests
 		double expected = -2475.0;
 
 		Assert.Single(result);
-		Assert.Equal(expected, Assert.IsType<LuaNumber>(result[0]).Value, 0.0);
+		Assert.Equal(expected, result[0].Number(), 0.0);
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -185,7 +185,7 @@ public class RegisterStressTests
 
 		double expected = 119800.0;
 		Assert.Single(result);
-		Assert.Equal(expected, Assert.IsType<LuaNumber>(result[0]).Value, 0.0);
+		Assert.Equal(expected, result[0].Number(), 0.0);
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -229,7 +229,7 @@ public class RegisterStressTests
 			expected = (expected + i) * 2;
 
 		Assert.Single(result);
-		Assert.Equal(expected, Assert.IsType<LuaNumber>(result[0]).Value, 0.0);
+		Assert.Equal(expected, result[0].Number(), 0.0);
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -260,7 +260,7 @@ public class RegisterStressTests
 		// Sum of 0..299 = 299*300/2 = 44850
 		double expected = 44850.0;
 		Assert.Single(result);
-		Assert.Equal(expected, Assert.IsType<LuaNumber>(result[0]).Value, 0.0);
+		Assert.Equal(expected, result[0].Number(), 0.0);
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -299,7 +299,7 @@ public class RegisterStressTests
 		// + v239 = 70 + 239 = 309
 		double expected = 309.0;
 		Assert.Single(result);
-		Assert.Equal(expected, Assert.IsType<LuaNumber>(result[0]).Value, 0.0);
+		Assert.Equal(expected, result[0].Number(), 0.0);
 	}
 
 	// ═══════════════════════════════════════════════════════════════

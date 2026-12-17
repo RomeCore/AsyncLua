@@ -14,10 +14,10 @@ public class ToNumberTests
 	private static LuaValue Call(string arguments)
 	{
 		var state = CreateState();
-		return state.Execute("return tonumber(" + arguments + ")").First;
+		return state.Execute("return tonumber(" + arguments + ")").FirstValue();
 	}
 
-	private static double Number(string arguments) => Assert.IsType<LuaNumber>(Call(arguments)).Value;
+	private static double Number(string arguments) => Call(arguments).Number();
 
 	// ── Plain conversion ────────────────────────────────────────────
 
@@ -65,7 +65,7 @@ public class ToNumberTests
 	[InlineData("{}")]
 	public void Plain_NonNumeral_ReturnsNil(string arguments)
 	{
-		Assert.IsType<LuaNil>(Call(arguments));
+		Call(arguments).IsNilValue();
 	}
 
 	// ── Explicit base ───────────────────────────────────────────────
@@ -96,7 +96,7 @@ public class ToNumberTests
 	[InlineData("'-', 10")]
 	public void Base_TextIsNotACleanDigitSequence_ReturnsNil(string arguments)
 	{
-		Assert.IsType<LuaNil>(Call(arguments));
+		Call(arguments).IsNilValue();
 	}
 
 	[Theory]
@@ -143,7 +143,7 @@ public class ToNumberTests
 		var state = CreateState();
 		var result = state.Execute("local n = tonumber('nope') or 0 return n + 1");
 
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(1.0, result.FirstValue().Number());
 	}
 
 	[Fact]

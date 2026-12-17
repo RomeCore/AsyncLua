@@ -30,10 +30,10 @@ namespace AsyncLua.Libraries
 		/// <param name="table">The table to populate.</param>
 		protected override void PopulateTable(LuaState state, LuaTable table)
 		{
-			table.Set(new LuaString("time"), new LuaCallbackFunction(OsTime, "os.time"));
-			table.Set(new LuaString("date"), new LuaCallbackFunction(OsDate, "os.date"));
-			table.Set(new LuaString("clock"), new LuaCallbackFunction(OsClock, "os.clock"));
-			table.Set(new LuaString("difftime"), new LuaCallbackFunction(OsDiffTime, "os.difftime"));
+			table.Set(new LuaValue("time"), new LuaCallbackFunction(OsTime, "os.time"));
+			table.Set(new LuaValue("date"), new LuaCallbackFunction(OsDate, "os.date"));
+			table.Set(new LuaValue("clock"), new LuaCallbackFunction(OsClock, "os.clock"));
+			table.Set(new LuaValue("difftime"), new LuaCallbackFunction(OsDiffTime, "os.difftime"));
 		}
 
 		// -- os.time ---------------------------------------------------------
@@ -41,12 +41,12 @@ namespace AsyncLua.Libraries
 		/// <summary>
 		/// Returns the current time, or the time encoded by a date table, as seconds since the epoch.
 		/// </summary>
-		private static LuaTuple OsTime(LuaCallingContext ctx, LuaValue[] args)
+		private static LuaValue[] OsTime(LuaCallingContext ctx, LuaValue[] args)
 		{
-			if (args.Length == 0 || args[0] is LuaNil)
-				return new LuaTuple(new LuaNumber(DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
+			if (args.Length == 0 || args[0].IsNil)
+				return [new LuaValue(DateTimeOffset.UtcNow.ToUnixTimeSeconds())];
 
-			if (args[0] is not LuaTable fields)
+			if (!args[0].TryGetTable(out var fields))
 				throw new LuaRuntimeException("os.time: argument #1 must be a table or nil");
 
 			double year = RequiredField(fields, "year");
@@ -72,7 +72,7 @@ namespace AsyncLua.Libraries
 				throw new LuaRuntimeException($"os.time: invalid date ({exception.Message})");
 			}
 
-			return new LuaTuple(new LuaNumber(ToUnixSeconds(local)));
+			return [new LuaValue(ToUnixSeconds(local))];
 		}
 
 		// -- os.date ---------------------------------------------------------
@@ -80,15 +80,15 @@ namespace AsyncLua.Libraries
 		/// <summary>
 		/// Formats a time value, or returns its broken-down form when the format is <c>"*t"</c>.
 		/// </summary>
-		private static LuaTuple OsDate(LuaCallingContext ctx, LuaValue[] args)
+		private static LuaValue[] OsDate(LuaCallingContext ctx, LuaValue[] args)
 		{
 			var format = "%c";
-			if (args.Length > 0 && args[0] is not LuaNil)
+			if (args.Length > 0 && !args[0].IsNil)
 			{
-				if (args[0] is not LuaString formatString)
+				if (!args[0].TryGetString(out var formatString))
 					throw new LuaRuntimeException("os.date: argument #1 must be a string");
 
-				format = formatString.Value;
+				format = formatString;
 			}
 
 			// A leading '!' asks for UTC instead of local time.
@@ -97,7 +97,7 @@ namespace AsyncLua.Libraries
 				format = format.Substring(1);
 
 			double seconds;
-			if (args.Length > 1 && args[1] is not LuaNil)
+			if (args.Length > 1 && !args[1].IsNil)
 			{
 				if (!args[1].TryToNumber(out seconds))
 					throw new LuaRuntimeException("os.date: argument #2 must be a number");
@@ -121,9 +121,9 @@ namespace AsyncLua.Libraries
 				moment = moment.ToLocalTime();
 
 			if (format == "*t")
-				return new LuaTuple(CreateDateTable(moment, utc));
+				return [CreateDateTable(moment, utc)];
 
-			return new LuaTuple(new LuaString(FormatTime(moment, format, utc)));
+			return [new LuaValue(FormatTime(moment, format, utc))];
 		}
 
 		/// <summary>
@@ -135,15 +135,15 @@ namespace AsyncLua.Libraries
 		private static LuaTable CreateDateTable(DateTime moment, bool utc)
 		{
 			var table = new LuaTable();
-			table.Set(new LuaString("year"), new LuaNumber(moment.Year));
-			table.Set(new LuaString("month"), new LuaNumber(moment.Month));
-			table.Set(new LuaString("day"), new LuaNumber(moment.Day));
-			table.Set(new LuaString("hour"), new LuaNumber(moment.Hour));
-			table.Set(new LuaString("min"), new LuaNumber(moment.Minute));
-			table.Set(new LuaString("sec"), new LuaNumber(moment.Second));
-			table.Set(new LuaString("wday"), new LuaNumber((int)moment.DayOfWeek + 1));
-			table.Set(new LuaString("yday"), new LuaNumber(moment.DayOfYear));
-			table.Set(new LuaString("isdst"), LuaBoolean.FromBoolean(!utc && moment.IsDaylightSavingTime()));
+			table.Set(new LuaValue("year"), new LuaValue(moment.Year));
+			table.Set(new LuaValue("month"), new LuaValue(moment.Month));
+			table.Set(new LuaValue("day"), new LuaValue(moment.Day));
+			table.Set(new LuaValue("hour"), new LuaValue(moment.Hour));
+			table.Set(new LuaValue("min"), new LuaValue(moment.Minute));
+			table.Set(new LuaValue("sec"), new LuaValue(moment.Second));
+			table.Set(new LuaValue("wday"), new LuaValue((int)moment.DayOfWeek + 1));
+			table.Set(new LuaValue("yday"), new LuaValue(moment.DayOfYear));
+			table.Set(new LuaValue("isdst"), LuaValue.FromBoolean(!utc && moment.IsDaylightSavingTime()));
 			return table;
 		}
 
@@ -285,11 +285,11 @@ namespace AsyncLua.Libraries
 		/// <summary>
 		/// Returns the CPU time consumed by the process, in seconds.
 		/// </summary>
-		private static LuaTuple OsClock(LuaCallingContext ctx, LuaValue[] args)
+		private static LuaValue[] OsClock(LuaCallingContext ctx, LuaValue[] args)
 		{
 			// Lua reports CPU time, not wall-clock time.
 			using var process = Process.GetCurrentProcess();
-			return new LuaTuple(new LuaNumber(process.TotalProcessorTime.TotalSeconds));
+			return [new LuaValue(process.TotalProcessorTime.TotalSeconds)];
 		}
 
 		// -- os.difftime -----------------------------------------------------
@@ -297,12 +297,12 @@ namespace AsyncLua.Libraries
 		/// <summary>
 		/// Returns the difference between two time values, in seconds.
 		/// </summary>
-		private static LuaTuple OsDiffTime(LuaCallingContext ctx, LuaValue[] args)
+		private static LuaValue[] OsDiffTime(LuaCallingContext ctx, LuaValue[] args)
 		{
 			if (args.Length < 2 || !args[0].TryToNumber(out var t2) || !args[1].TryToNumber(out var t1))
 				throw new LuaRuntimeException("os.difftime: two numbers expected");
 
-			return new LuaTuple(new LuaNumber(t2 - t1));
+			return [new LuaValue(t2 - t1)];
 		}
 
 		// -- Helpers ---------------------------------------------------------
@@ -312,7 +312,7 @@ namespace AsyncLua.Libraries
 		/// </summary>
 		private static double RequiredField(LuaTable fields, string name)
 		{
-			if (!fields.TryGetValue(new LuaString(name), out var value) || value is LuaNil)
+			if (!fields.TryGetValue(new LuaValue(name), out var value) || value.IsNil)
 				throw new LuaRuntimeException($"os.time: field '{name}' missing in date table");
 
 			if (!value.TryToNumber(out var number))
@@ -326,7 +326,7 @@ namespace AsyncLua.Libraries
 		/// </summary>
 		private static double OptionalField(LuaTable fields, string name, double fallback)
 		{
-			if (!fields.TryGetValue(new LuaString(name), out var value) || value is LuaNil)
+			if (!fields.TryGetValue(new LuaValue(name), out var value) || value.IsNil)
 				return fallback;
 
 			if (!value.TryToNumber(out var number))

@@ -144,7 +144,7 @@ namespace AsyncLua.Parsing
 				);
 
 			builder.CreateToken("literal")
-				.KeywordChoice(("true", LuaBoolean.True), ("false", LuaBoolean.False), ("nil", LuaNil.Instance));
+				.KeywordChoice(("true", LuaValue.True), ("false", LuaValue.False), ("nil", LuaValue.Nil));
 
 			builder.CreateToken("number")
 				.LongestChoice(
@@ -153,9 +153,9 @@ namespace AsyncLua.Parsing
 						['X'] = 16,
 						['b'] = 2,
 						['B'] = 2
-					}), d => new LuaNumber(d)),
+					}), d => new LuaValue(d)),
 					b => b.Map<double>(b => b.Number<double>(NumberFlags.UnsignedScientific),
-						d => new LuaNumber(d))
+						d => new LuaValue(d))
 				);
 
 			builder.CreateToken("string")
@@ -163,7 +163,7 @@ namespace AsyncLua.Parsing
 					b => b.Between(b => b.Literal('\"'), b => b.EscapedText(new AsyncLuaStringEscapingStrategy { IsSingleQuote = false }), b => b.Literal('\"')),
 					b => b.Between(b => b.Literal('\''), b => b.EscapedText(new AsyncLuaStringEscapingStrategy { IsSingleQuote = true }), b => b.Literal('\'')),
 					b => b.Custom(LevelledStringMatchFunction)
-				), s => new LuaString(s));
+				), s => new LuaValue(s));
 
 			// ── Primaries ────────────────────────────────────────────────
 
@@ -218,7 +218,7 @@ namespace AsyncLua.Parsing
 						.Rule("expression")
 						.Transform(v => new TableConstructionPair
 						{
-							Key = new LiteralNode { Literal = new LuaString(v.GetIntermediateValue<string>(0)) },
+							Key = new LiteralNode { Literal = new LuaValue(v.GetIntermediateValue<string>(0)) },
 							Value = v.GetValue<ExpressionNode>(2)
 						}),
 					// value (array element)
@@ -366,7 +366,7 @@ namespace AsyncLua.Parsing
 									Target = null!, // filled later
 									Index = new LiteralNode
 									{
-										Literal = new LuaString(v.GetIntermediateValue<string>(1)),
+										Literal = new LuaValue(v.GetIntermediateValue<string>(1)),
 										Position = CodePositionalInfo.From(v[1])
 									},
 									Position = CodePositionalInfo.From(v)
@@ -679,7 +679,7 @@ namespace AsyncLua.Parsing
 						.Token("identifier")
 						.Transform(v => new { Index = new LiteralNode
 						{
-							Literal = new LuaString(v.GetIntermediateValue<string>(1)),
+							Literal = new LuaValue(v.GetIntermediateValue<string>(1)),
 							Position = CodePositionalInfo.From(v)
 						} }),
 					b => b
@@ -927,7 +927,7 @@ namespace AsyncLua.Parsing
 								Target = target,
 								Index = new LiteralNode
 								{
-									Literal = new LuaString(parts[i]),
+									Literal = new LuaValue(parts[i]),
 									Position = CodePositionalInfo.From(v)
 								},
 								Position = CodePositionalInfo.From(v)

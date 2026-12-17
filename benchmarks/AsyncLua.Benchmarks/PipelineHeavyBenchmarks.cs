@@ -69,7 +69,7 @@ return sum
     /// Requires a pre-compiled function prototype.
     /// </summary>
     [Benchmark]
-    public LuaTuple ExecuteOnly()
+    public Values.LuaValue[] ExecuteOnly()
     {
         return AsyncLuaInterpreter.Call(_preCompiledPrototype, _callingContext);
     }
@@ -78,7 +78,7 @@ return sum
     /// Full pipeline: parse → compile → execute.
     /// </summary>
     [Benchmark]
-    public LuaTuple FullPipeline()
+    public Values.LuaValue[] FullPipeline()
     {
         var block = _parser.Parse(Code);
         var proto = AsyncLuaCompiler.Compile(block);

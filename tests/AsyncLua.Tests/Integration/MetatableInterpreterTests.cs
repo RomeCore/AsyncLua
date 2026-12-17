@@ -22,13 +22,13 @@ public class MetatableInterpreterTests
 			(ctx, args) =>
 			{
 				if (args.Length < 1)
-					return new LuaTuple(new LuaString("setmetatable: expected at least 1 argument"));
+					return [new LuaValue("setmetatable: expected at least 1 argument")];
 				var target = args[0];
-				if (args.Length < 2 || args[1] is LuaNil)
-					target.Metatable = null;
-				else if (args[1] is LuaTable mtTable)
-					target.Metatable = mtTable;
-				return new LuaTuple(target);
+				if (args.Length < 2 || args[1].Type == LuaType.Nil)
+					target.AsObject().Metatable = null;
+				else if (args[1].Type == LuaType.Table)
+					target.AsObject().Metatable = args[1].AsTable();
+				return [target];
 			}, "setmetatable"));
 
 		// getmetatable(value) → metatable as table, or nil
@@ -36,11 +36,11 @@ public class MetatableInterpreterTests
 			(ctx, args) =>
 			{
 				if (args.Length == 0)
-					return new LuaTuple(LuaNil.Instance);
-				var mt = args[0].Metatable;
+					return [LuaValue.Nil];
+				var mt = args[0].Type is LuaType.Table or LuaType.Function or LuaType.UserData or LuaType.Thread ? args[0].AsObject().Metatable : null;
 				if (mt == null)
-					return new LuaTuple(LuaNil.Instance);
-				return new LuaTuple(mt);
+					return [LuaValue.Nil];
+				return [mt];
 			}, "getmetatable"));
 
 		// type(value) → string
@@ -48,8 +48,8 @@ public class MetatableInterpreterTests
 			(ctx, args) =>
 			{
 				if (args.Length == 0)
-					return new LuaTuple(new LuaString("nil"));
-				return new LuaTuple(new LuaString(args[0].TypeName));
+					return [new LuaValue("nil")];
+				return [new LuaValue(args[0].TypeName)];
 			}, "type"));
 
 		// tostring(value) → string
@@ -57,40 +57,43 @@ public class MetatableInterpreterTests
 			(ctx, args) =>
 			{
 				if (args.Length == 0)
-					return new LuaTuple(new LuaString("nil"));
-				return new LuaTuple(new LuaString(args[0].ToString()));
+					return [new LuaValue("nil")];
+				return [new LuaValue(args[0].ToString())];
 			}, "tostring"));
 
 		// rawget(table, key) → value
 		state.SetGlobal("rawget", new LuaCallbackFunction(
 			(ctx, args) =>
 			{
-				if (args.Length < 2 || args[0] is not LuaTable table)
-					return new LuaTuple(LuaNil.Instance);
-				return new LuaTuple(table.Get(args[1]));
+				if (args.Length < 2 || args[0].Type != LuaType.Table)
+					return [LuaValue.Nil];
+				var table = args[0].AsTable();
+				return [table.Get(args[1])];
 			}, "rawget"));
 
 		// rawset(table, key, value) → table
 		state.SetGlobal("rawset", new LuaCallbackFunction(
 			(ctx, args) =>
 			{
-				if (args.Length < 3 || args[0] is not LuaTable table)
-					return new LuaTuple(LuaNil.Instance);
+				if (args.Length < 3 || args[0].Type != LuaType.Table)
+					return [LuaValue.Nil];
+				var table = args[0].AsTable();
 				table.Set(args[1], args[2]);
-				return new LuaTuple(table);
+				return [table];
 			}, "rawset"));
 
 		// Helper: make_metatable(table) — sets a C#-backed __len that always returns 42
 		state.SetGlobal("make_callback_mt", new LuaCallbackFunction(
 			(ctx, args) =>
 			{
-				if (args.Length < 1 || args[0] is not LuaTable target)
-					return new LuaTuple(LuaNil.Instance);
+				if (args.Length < 1 || args[0].Type != LuaType.Table)
+					return [LuaValue.Nil];
+				var target = args[0].AsTable();
 				var mt = new LuaTable();
 				mt.Set(LuaMetatableEvent.Len, new LuaCallbackFunction(
-					(ctx2, args2) => new LuaTuple(new LuaNumber(42)), "cb_len"));
+					(ctx2, args2) => [new LuaValue(42)], "cb_len"));
 				target.Metatable = mt;
-				return new LuaTuple(target);
+				return [target];
 			}, "make_callback_mt"));
 
 		return state;
@@ -103,7 +106,7 @@ public class MetatableInterpreterTests
 		return state.CreateContext();
 	}
 
-	private static LuaTuple CompileAndExecute(string code)
+	private static LuaValue[] CompileAndExecute(string code)
 	{
 		var parser = new AsyncLuaParser();
 		var block = parser.Parse(code);
@@ -133,7 +136,7 @@ public class MetatableInterpreterTests
 			local t3 = t1 + t2
 			return t3.value
 		");
-		Assert.Equal(30.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(30.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -141,7 +144,7 @@ public class MetatableInterpreterTests
 	{
 		// Standard Lua: numbers have intrinsic arithmetic, no metatable needed.
 		var result = CompileAndExecute("return 10 + 20");
-		Assert.Equal(30.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(30.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -158,7 +161,7 @@ public class MetatableInterpreterTests
 			setmetatable(t, mt)
 			return t.missing_key
 		");
-		Assert.Equal("fallback:missing_key", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("fallback:missing_key", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -172,9 +175,9 @@ public class MetatableInterpreterTests
 			setmetatable(t, mt)
 			return t.x, t.y, t.z
 		");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(99.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(LuaNil.Instance, result[2]);
+		Assert.Equal(42.0, result[0].Number());
+		Assert.Equal(99.0, result[1].Number());
+		Assert.Equal(LuaValue.Nil, result[2]);
 	}
 
 	[Fact]
@@ -193,8 +196,8 @@ public class MetatableInterpreterTests
 			t.new_key = 'hello'
 			return rawget(t, 'new_key'), stored.new_key
 		");
-		Assert.Equal(LuaNil.Instance, result[0]); // not stored in original table
-		Assert.Equal("hello", Assert.IsType<LuaString>(result[1]).Value); // stored in fallback
+		Assert.Equal(LuaValue.Nil, result[0]); // not stored in original table
+		Assert.Equal("hello", result[1].Str()); // stored in fallback
 	}
 
 	[Fact]
@@ -212,7 +215,7 @@ public class MetatableInterpreterTests
 			t.existing = 42
 			return t.existing
 		");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -229,7 +232,7 @@ public class MetatableInterpreterTests
 			setmetatable(t, mt)
 			return t(10, 20)
 		");
-		Assert.Equal(30.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(30.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -245,7 +248,7 @@ public class MetatableInterpreterTests
 			setmetatable(t, mt)
 			return #t
 		");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -264,8 +267,8 @@ public class MetatableInterpreterTests
 			setmetatable(t2, mt)
 			return t1 == t2, t1 ~= t2
 		");
-		Assert.Equal(LuaBoolean.True, result[0]);
-		Assert.Equal(LuaBoolean.False, result[1]);
+		Assert.Equal(LuaValue.True, result[0]);
+		Assert.Equal(LuaValue.False, result[1]);
 	}
 
 	[Fact]
@@ -282,7 +285,7 @@ public class MetatableInterpreterTests
 			return t1 == t2
 		");
 		// Different metatables, so __eq is NOT called; reference equality → false.
-		Assert.Equal(LuaBoolean.False, result.First);
+		Assert.Equal(LuaValue.False, result.FirstValue());
 	}
 
 	[Fact]
@@ -299,9 +302,9 @@ public class MetatableInterpreterTests
 			setmetatable(t2, mt)
 			return t1 < t2, t2 < t1, t1 > t2
 		");
-		Assert.Equal(LuaBoolean.True, result[0]);  // t1 < t2 → true
-		Assert.Equal(LuaBoolean.False, result[1]); // t2 < t1 → false
-		Assert.Equal(LuaBoolean.False, result[2]); // t1 > t2 → false (via __lt swap)
+		Assert.Equal(LuaValue.True, result[0]);  // t1 < t2 → true
+		Assert.Equal(LuaValue.False, result[1]); // t2 < t1 → false
+		Assert.Equal(LuaValue.False, result[2]); // t1 > t2 → false (via __lt swap)
 	}
 
 	[Fact]
@@ -318,9 +321,9 @@ public class MetatableInterpreterTests
 			setmetatable(t2, mt)
 			return t1 <= t2, t1 >= t2, t2 < t1
 		");
-		Assert.Equal(LuaBoolean.True, result[0]);  // t1 <= t2 → true
-		Assert.Equal(LuaBoolean.True, result[1]);  // t1 >= t2 → true (via __le swap)
-		Assert.Equal(LuaBoolean.False, result[2]); // t2 < t1 → false
+		Assert.Equal(LuaValue.True, result[0]);  // t1 <= t2 → true
+		Assert.Equal(LuaValue.True, result[1]);  // t1 >= t2 → true (via __le swap)
+		Assert.Equal(LuaValue.False, result[2]); // t2 < t1 → false
 	}
 
 	[Fact]
@@ -338,7 +341,7 @@ public class MetatableInterpreterTests
 			local t3 = t1 .. t2
 			return t3.text
 		");
-		Assert.Equal("hello world", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("hello world", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -354,7 +357,7 @@ public class MetatableInterpreterTests
 			local t2 = -t
 			return t2.value
 		");
-		Assert.Equal(-42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(-42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -389,7 +392,7 @@ public class MetatableInterpreterTests
 			local t3 = t1 & t2
 			return t3.v
 		");
-		Assert.Equal(0x0F, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(0x0F, result.FirstValue().Number());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -405,7 +408,7 @@ public class MetatableInterpreterTests
 			make_callback_mt(t)
 			return #t
 		");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -416,21 +419,22 @@ public class MetatableInterpreterTests
 		state.SetGlobal("setup_add_mt", new LuaCallbackFunction(
 			(ctx, args) =>
 			{
-				if (args.Length < 1 || args[0] is not LuaTable target)
-					return new LuaTuple(LuaNil.Instance);
+				if (args.Length < 1 || args[0].Type != LuaType.Table)
+					return [LuaValue.Nil];
+				var target = args[0].AsTable();
 				var mt = new LuaTable();
 				mt.Set(LuaMetatableEvent.Add, new LuaCallbackFunction(
 					(ctx2, args2) =>
 					{
-						var v1 = (args2[0] as LuaTable)?.Get(new LuaString("v")) is LuaNumber ln1 ? ln1.Value : 0.0;
-						var v2 = (args2[1] as LuaTable)?.Get(new LuaString("v")) is LuaNumber ln2 ? ln2.Value : 0.0;
+						var v1 = args2[0].Type == LuaType.Table && args2[0].AsTable().Get(new LuaValue("v")).TryGetNumber(out var n1) ? n1 : 0.0;
+						var v2 = args2[1].Type == LuaType.Table && args2[1].AsTable().Get(new LuaValue("v")).TryGetNumber(out var n2) ? n2 : 0.0;
 						var resultTable = new LuaTable();
-						resultTable.Set(new LuaString("v"), new LuaNumber(v1 + v2));
-						return new LuaTuple(resultTable);
+						resultTable.Set(new LuaValue("v"), new LuaValue(v1 + v2));
+						return [resultTable];
 					},
 					"cb_add"));
 				target.Metatable = mt;
-				return new LuaTuple(target);
+				return [target];
 			}, "setup_add_mt"));
 
 		var context = state.CreateContext();
@@ -446,7 +450,7 @@ public class MetatableInterpreterTests
 		");
 		var prototype = AsyncLuaCompiler.Compile(block, sourceName: "test");
 		var result = AsyncLuaInterpreter.Call(prototype, context);
-		Assert.Equal(30.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(30.0, result.FirstValue().Number());
 	}
 
 
@@ -465,10 +469,10 @@ public class MetatableInterpreterTests
 			setmetatable(t, { __index = fallback })
 			return t.x, t.y, t.z, t.w
 		");
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result[0]).Value);   // own key
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result[1]).Value);   // from fallback
-		Assert.Equal(999.0, Assert.IsType<LuaNumber>(result[2]).Value);  // from fallback
-		Assert.Equal(LuaNil.Instance, result[3]);                         // not found
+		Assert.Equal(10.0, result[0].Number());   // own key
+		Assert.Equal(42.0, result[1].Number());   // from fallback
+		Assert.Equal(999.0, result[2].Number());  // from fallback
+		Assert.Equal(LuaValue.Nil, result[3]);                         // not found
 	}
 
 	[Fact]
@@ -491,11 +495,11 @@ public class MetatableInterpreterTests
 			player.name = 'mage'
 			return a, player.hp, player.name, storage.hp, storage.name
 		");
-		Assert.Equal(100.0, Assert.IsType<LuaNumber>(result[0]).Value);  // a = defaults.hp captured before write
-		Assert.Equal(100.0, Assert.IsType<LuaNumber>(result[1]).Value);  // player.hp → __index returns defaults.hp (unchanged)
-		Assert.Equal(LuaNil.Instance, result[2]);                        // player.name → not in defaults, returns nil
-		Assert.Equal(200.0, Assert.IsType<LuaNumber>(result[3]).Value);  // storage.hp captured by __newindex
-		Assert.Equal("mage", Assert.IsType<LuaString>(result[4]).Value); // storage.name captured by __newindex
+		Assert.Equal(100.0, result[0].Number());  // a = defaults.hp captured before write
+		Assert.Equal(100.0, result[1].Number());  // player.hp → __index returns defaults.hp (unchanged)
+		Assert.Equal(LuaValue.Nil, result[2]);                        // player.name → not in defaults, returns nil
+		Assert.Equal(200.0, result[3].Number());  // storage.hp captured by __newindex
+		Assert.Equal("mage", result[4].Str()); // storage.name captured by __newindex
 	}
 
 	[Fact]
@@ -506,16 +510,16 @@ public class MetatableInterpreterTests
 		state.SetGlobal("tostring", new LuaCallbackFunction(
 			(ctx, args) =>
 			{
-				if (args.Length == 0) return new LuaTuple(new LuaString("nil"));
+				if (args.Length == 0) return [new LuaValue("nil")];
 				var v = args[0];
-				var mm = v.Metatable;
+				var mm = v.Type is LuaType.Table or LuaType.Function or LuaType.UserData or LuaType.Thread ? v.AsObject().Metatable : null;
 				if (mm != null && mm.ContainsKey(LuaMetatableEvent.ToString))
 				{
 					var handler = mm.Get(LuaMetatableEvent.ToString);
-					if (handler is LuaFunction func)
-						return func.Invoke(ctx, new[] { v });
+					if (handler.Type == LuaType.Function)
+						return handler.AsFunction().Invoke(ctx, new[] { v });
 				}
-				return new LuaTuple(new LuaString(v.ToString()));
+				return [new LuaValue(v.ToString())];
 			}, "tostring"));
 
 		var context = state.CreateContext();
@@ -528,7 +532,7 @@ public class MetatableInterpreterTests
 		");
 		var prototype = AsyncLuaCompiler.Compile(block, sourceName: "test");
 		var result = AsyncLuaInterpreter.Call(prototype, context);
-		Assert.Equal("Point(3, 7)", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("Point(3, 7)", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -540,14 +544,14 @@ public class MetatableInterpreterTests
 		state.SetGlobal("getmetatable", new LuaCallbackFunction(
 			(ctx, args) =>
 			{
-				if (args.Length == 0) return new LuaTuple(LuaNil.Instance);
+				if (args.Length == 0) return [LuaValue.Nil];
 				var v = args[0];
-				var mt = v.Metatable;
-				if (mt == null) return new LuaTuple(LuaNil.Instance);
+				var mt = v.Type is LuaType.Table or LuaType.Function or LuaType.UserData or LuaType.Thread ? v.AsObject().Metatable : null;
+				if (mt == null) return [LuaValue.Nil];
 				// __metatable protection.
 				if (mt.ContainsKey(LuaMetatableEvent.MetaTable))
-					return new LuaTuple(mt.Get(LuaMetatableEvent.MetaTable));
-				return new LuaTuple(mt);
+					return [mt.Get(LuaMetatableEvent.MetaTable)];
+				return [mt];
 			}, "getmetatable"));
 
 		var context = state.CreateContext();
@@ -561,7 +565,7 @@ public class MetatableInterpreterTests
 		");
 		var prototype = AsyncLuaCompiler.Compile(block, sourceName: "test");
 		var result = AsyncLuaInterpreter.Call(prototype, context);
-		Assert.Equal("protected", Assert.IsType<LuaString>(result.First).Value); // __metatable guard returned
+		Assert.Equal("protected", result.FirstValue().Str()); // __metatable guard returned
 	}
 
 	[Fact]
@@ -582,8 +586,8 @@ public class MetatableInterpreterTests
 			-- Just return the values from the first two.
 			return v1, v2
 		");
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(20.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(10.0, result[0].Number());
+		Assert.Equal(20.0, result[1].Number());
 	}
 
 	[Fact]
@@ -600,9 +604,9 @@ public class MetatableInterpreterTests
 			setmetatable(t2, mt)
 			return t1 < t2, t1 <= t2, t2 <= t1
 		");
-		Assert.Equal(LuaBoolean.True, result[0]);   // 5 < 10 → true
-		Assert.Equal(LuaBoolean.True, result[1]);   // 5 <= 10 → not (10 < 5) = not false = true
-		Assert.Equal(LuaBoolean.False, result[2]);  // 10 <= 5 → not (5 < 10) = not true = false
+		Assert.Equal(LuaValue.True, result[0]);   // 5 < 10 → true
+		Assert.Equal(LuaValue.True, result[1]);   // 5 <= 10 → not (10 < 5) = not false = true
+		Assert.Equal(LuaValue.False, result[2]);  // 10 <= 5 → not (5 < 10) = not true = false
 	}
 
 	[Fact]
@@ -619,9 +623,9 @@ public class MetatableInterpreterTests
 			setmetatable(t2, mt)
 			return t1 <= t2, t1 < t2, t2 < t1
 		");
-		Assert.Equal(LuaBoolean.True, result[0]);   // 5 <= 10 → true
-		Assert.Equal(LuaBoolean.True, result[1]);   // 5 < 10 → not (10 <= 5) = not false = true
-		Assert.Equal(LuaBoolean.False, result[2]);  // 10 < 5 → not (5 <= 10) = not true = false
+		Assert.Equal(LuaValue.True, result[0]);   // 5 <= 10 → true
+		Assert.Equal(LuaValue.True, result[1]);   // 5 < 10 → not (10 <= 5) = not false = true
+		Assert.Equal(LuaValue.False, result[2]);  // 10 < 5 → not (5 <= 10) = not true = false
 	}
 
 	[Fact]
@@ -638,9 +642,9 @@ public class MetatableInterpreterTests
 			setmetatable(t, mt)
 			return t(10, 20, 30)
 		");
-		Assert.Equal(11.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(22.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(33.0, Assert.IsType<LuaNumber>(result[2]).Value);
+		Assert.Equal(11.0, result[0].Number());
+		Assert.Equal(22.0, result[1].Number());
+		Assert.Equal(33.0, result[2].Number());
 	}
 
 	[Fact]
@@ -659,9 +663,9 @@ public class MetatableInterpreterTests
 			setmetatable(t2, mt)
 			return t1 + t2, t1 - t2, t1 * t2
 		");
-		Assert.Equal(13.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(7.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(30.0, Assert.IsType<LuaNumber>(result[2]).Value);
+		Assert.Equal(13.0, result[0].Number());
+		Assert.Equal(7.0, result[1].Number());
+		Assert.Equal(30.0, result[2].Number());
 	}
 
 	[Fact]
@@ -675,7 +679,7 @@ public class MetatableInterpreterTests
 			setmetatable(t, mt)
 			return #t
 		");
-		Assert.Equal(99.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(99.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -691,7 +695,7 @@ public class MetatableInterpreterTests
 			return 'hello' .. t
 		");
 		// Result is 'hello_' + tostring(t) which looks like 'hello_table: 0x...'
-		Assert.StartsWith("hello_table:", Assert.IsType<LuaString>(result.First).Value);
+		Assert.StartsWith("hello_table:", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -708,8 +712,8 @@ public class MetatableInterpreterTests
 			setmetatable(t, mt)
 			return t.x, t.y
 		");
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result[0]).Value);     // own key
-		Assert.Equal("key_y", Assert.IsType<LuaString>(result[1]).Value);  // via __index function
+		Assert.Equal(10.0, result[0].Number());     // own key
+		Assert.Equal("key_y", result[1].Str());  // via __index function
 	}
 
 	[Fact]

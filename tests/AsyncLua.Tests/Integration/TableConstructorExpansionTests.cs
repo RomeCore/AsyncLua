@@ -15,10 +15,10 @@ public class TableConstructorExpansionTests
 		var state = new LuaState().LoadDefaultLibraries();
 
 		// echo(...) returns every argument - a "user function" with multiple results.
-		state.SetGlobal("echo", new LuaCallbackFunction((ctx, args) => new LuaTuple(args), "echo"));
+		state.SetGlobal("echo", new LuaCallbackFunction((ctx, args) => args, "echo"));
 
 		// nothing() returns no values at all.
-		state.SetGlobal("nothing", new LuaCallbackFunction((ctx, args) => LuaTuple.Empty, "nothing"));
+		state.SetGlobal("nothing", new LuaCallbackFunction((ctx, args) => [], "nothing"));
 
 		return state;
 	}
@@ -28,7 +28,7 @@ public class TableConstructorExpansionTests
 		.Select(v => v.Value.TryToString())
 		.ToArray();
 
-	private static LuaTable Table(LuaTuple tuple, int index) => Assert.IsType<LuaTable>(tuple[index]);
+	private static LuaTable Table(LuaValue[] tuple, int index) => tuple[index].Table();
 
 	// ── Trailing call in a table constructor ────────────────────────
 
@@ -166,9 +166,9 @@ public class TableConstructorExpansionTests
 			return "h", string.format("%s %s", tostring(1), "b")
 			""");
 
-		Assert.Equal(2, result.Count);
-		Assert.Equal("h", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Equal("1 b", Assert.IsType<LuaString>(result[1]).Value);
+		Assert.Equal(2, result.Length);
+		Assert.Equal("h", result[0].Str());
+		Assert.Equal("1 b", result[1].Str());
 	}
 
 	[Fact]

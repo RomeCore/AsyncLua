@@ -29,7 +29,7 @@ namespace AsyncLua.Values
 	/// metamethod is provided in the metatable).
 	/// </para>
 	/// </remarks>
-	public sealed class LuaTable : LuaValue, IEnumerable<KeyValuePair<LuaValue, LuaValue>>
+	public sealed class LuaTable : LuaObject, IEnumerable<KeyValuePair<LuaValue, LuaValue>>
 	{
 		/// <summary>
 		/// One slot of the hash part. A removed key leaves a dead slot (a tombstone) in place:
@@ -38,8 +38,8 @@ namespace AsyncLua.Values
 		/// </summary>
 		private sealed class HashEntry
 		{
-			public LuaValue Key = LuaNil.Instance;
-			public LuaValue Value = LuaNil.Instance;
+			public LuaValue Key = LuaValue.Nil;
+			public LuaValue Value = LuaValue.Nil;
 			public bool Alive;
 		}
 
@@ -50,7 +50,7 @@ namespace AsyncLua.Values
 #endif
 
 		// Array part: the slot at 0-based index i holds the value of the Lua index i + 1.
-		// Holes are LuaNil.Instance. The physical length never shrinks (except Clear), so an
+		// Holes are LuaValue.Nil. The physical length never shrinks (except Clear), so an
 		// index stays addressable while a traversal is in flight.
 		private readonly List<LuaValue> _array;
 
@@ -98,7 +98,7 @@ namespace AsyncLua.Values
 		/// This is a convenience wrapper around <see cref="this[LuaValue]"/>.
 		/// </summary>
 		/// <param name="key">The CLR object key.</param>
-		/// <returns>The stored value, or <see cref="LuaNil.Instance"/> if the index is absent.</returns>
+		/// <returns>The stored value, or <see cref="LuaValue.Nil"/> if the index is absent.</returns>
 		public LuaValue this[object key]
 		{
 			get => Get(key);
@@ -110,7 +110,7 @@ namespace AsyncLua.Values
 		/// This is a convenience wrapper around <see cref="this[LuaValue]"/>.
 		/// </summary>
 		/// <param name="key">The string key.</param>
-		/// <returns>The stored value, or <see cref="LuaNil.Instance"/> if the index is absent.</returns>
+		/// <returns>The stored value, or <see cref="LuaValue.Nil"/> if the index is absent.</returns>
 		public LuaValue this[string key]
 		{
 			get => Get(key);
@@ -122,7 +122,7 @@ namespace AsyncLua.Values
 		/// This is a convenience wrapper around <see cref="this[LuaValue]"/>.
 		/// </summary>
 		/// <param name="index">The 1-based integer index.</param>
-		/// <returns>The stored value, or <see cref="LuaNil.Instance"/> if the index is absent.</returns>
+		/// <returns>The stored value, or <see cref="LuaValue.Nil"/> if the index is absent.</returns>
 		public LuaValue this[int index]
 		{
 			get => Get(index);
@@ -134,7 +134,7 @@ namespace AsyncLua.Values
 		/// Setting a <c>nil</c> value removes the key (equivalent to <see cref="Remove(LuaValue)"/>).
 		/// </summary>
 		/// <param name="key">The key. Must not be <c>nil</c>.</param>
-		/// <returns>The stored value, or <see cref="LuaNil.Instance"/> if the key is absent.</returns>
+		/// <returns>The stored value, or <see cref="LuaValue.Nil"/> if the key is absent.</returns>
 		/// <exception cref="ArgumentNullException">Thrown if <paramref name="key"/> is <see langword="null"/>.</exception>
 		public LuaValue this[LuaValue key]
 		{
@@ -155,21 +155,21 @@ namespace AsyncLua.Values
 		/// Retrieves the value by the specified key, or <c>nil</c> if absent.
 		/// </summary>
 		/// <param name="key">The key to look up.</param>
-		/// <returns>The stored value, or <see cref="LuaNil.Instance"/> if not found.</returns>
-		public LuaValue Get(string key) => Get((LuaString)key);
+		/// <returns>The stored value, or <see cref="LuaValue.Nil"/> if not found.</returns>
+		public LuaValue Get(string key) => Get(new LuaValue(key));
 
 		/// <summary>
 		/// Retrieves the value at the specified integer index (1-based), or <c>nil</c> if absent.
 		/// </summary>
 		/// <param name="index">The 1-based integer index.</param>
-		/// <returns>The stored value, or <see cref="LuaNil.Instance"/> if not found.</returns>
-		public LuaValue Get(int index) => Get((LuaNumber)(double)index);
+		/// <returns>The stored value, or <see cref="LuaValue.Nil"/> if not found.</returns>
+		public LuaValue Get(int index) => Get(new LuaValue((double)index));
 
 		/// <summary>
 		/// Retrieves the value for the specified key, or <c>nil</c> if absent.
 		/// </summary>
 		/// <param name="key">The key to look up. Must not be <c>nil</c>.</param>
-		/// <returns>The stored value, or <see cref="LuaNil.Instance"/> if not found.</returns>
+		/// <returns>The stored value, or <see cref="LuaValue.Nil"/> if not found.</returns>
 		/// <exception cref="ArgumentNullException">Thrown if <paramref name="key"/> is <see langword="null"/>.</exception>
 		public LuaValue Get(LuaValue key)
 		{
@@ -184,7 +184,7 @@ namespace AsyncLua.Values
 
 				return _positions.TryGetValue(key, out int position) && _hash[position].Alive
 					? _hash[position].Value
-					: LuaNil.Instance;
+					: LuaValue.Nil;
 			}
 		}
 
@@ -200,14 +200,14 @@ namespace AsyncLua.Values
 		/// </summary>
 		/// <param name="key">The key to look up.</param>
 		/// <returns>The stored value, or <see langword="default"/> if not found.</returns>
-		public T? Get<T>(string key) => LuaValueConverter.ToClrObject<T>(Get((LuaString)key));
+		public T? Get<T>(string key) => LuaValueConverter.ToClrObject<T>(Get(new LuaValue(key)));
 
 		/// <summary>
 		/// Retrieves the value at the specified integer index (1-based), or <c>default</c> if absent.
 		/// </summary>
 		/// <param name="index">The 1-based integer index.</param>
 		/// <returns>The stored value, or <see langword="default"/> if not found.</returns>
-		public T? Get<T>(int index) => LuaValueConverter.ToClrObject<T>(Get((LuaNumber)index));
+		public T? Get<T>(int index) => LuaValueConverter.ToClrObject<T>(Get(new LuaValue((double)index)));
 
 		/// <summary>
 		/// Retrieves the value for the specified key, or <c>default</c> if absent.
@@ -230,14 +230,14 @@ namespace AsyncLua.Values
 		/// </summary>
 		/// <param name="key">The string key.</param>
 		/// <param name="value">The value to store, or <c>nil</c> to remove.</param>
-		public void Set(string key, LuaValue value) => Set((LuaString)key, value);
+		public void Set(string key, LuaValue value) => Set(new LuaValue(key), value);
 
 		/// <summary>
 		/// Stores a value at the specified integer index (1-based).
 		/// </summary>
 		/// <param name="index">The 1-based integer index.</param>
 		/// <param name="value">The value to store, or <c>nil</c> to remove.</param>
-		public void Set(int index, LuaValue value) => Set((LuaNumber)(double)index, value);
+		public void Set(int index, LuaValue value) => Set(new LuaValue((double)index), value);
 
 		/// <summary>
 		/// Stores a value under the specified key. Passing a <c>nil</c> value removes the key.
@@ -270,14 +270,14 @@ namespace AsyncLua.Values
 		/// </summary>
 		/// <param name="key">The string key.</param>
 		/// <param name="value">The value to store, will be converted to <see cref="LuaValue"/> the best possible way, or <c>null</c> to remove.</param>
-		public void Set(string key, object? value) => Set((LuaString)key, LuaValueConverter.ToLuaValue(value));
+		public void Set(string key, object? value) => Set(new LuaValue(key), LuaValueConverter.ToLuaValue(value));
 
 		/// <summary>
 		/// Stores a value at the specified integer index (1-based). Passing a <c>null</c> value removes the key.
 		/// </summary>
 		/// <param name="index">The 1-based integer index.</param>
 		/// <param name="value">The value to store, will be converted to <see cref="LuaValue"/> the best possible way, or <c>null</c> to remove.</param>
-		public void Set(int index, object? value) => Set((LuaNumber)index, LuaValueConverter.ToLuaValue(value));
+		public void Set(int index, object? value) => Set(new LuaValue((double)index), LuaValueConverter.ToLuaValue(value));
 
 		/// <summary>
 		/// Stores a value under the specified key. Passing a <c>null</c> value removes the key.
@@ -305,7 +305,7 @@ namespace AsyncLua.Values
 			{
 				// #t + 1 is either a hole inside the array part or the next free slot.
 				int index = _densePrefix + 1;
-				SetArray(new LuaNumber(index), index, value);
+				SetArray(new LuaValue(index), index, value);
 			}
 		}
 
@@ -323,14 +323,14 @@ namespace AsyncLua.Values
 		/// </summary>
 		/// <param name="key">The string key.</param>
 		/// <returns><see langword="true"/> if the key was present; otherwise, <see langword="false"/>.</returns>
-		public bool Remove(string key) => Remove((LuaString)key);
+		public bool Remove(string key) => Remove(new LuaValue(key));
 
 		/// <summary>
 		/// Removes the entry at the specified integer index.
 		/// </summary>
 		/// <param name="index">The 1-based integer index.</param>
 		/// <returns><see langword="true"/> if the index was present; otherwise, <see langword="false"/>.</returns>
-		public bool Remove(int index) => Remove((LuaNumber)index);
+		public bool Remove(int index) => Remove(new LuaValue((double)index));
 
 		/// <summary>
 		/// Removes the entry for the specified key (equivalent to setting it to <c>nil</c>).
@@ -346,17 +346,17 @@ namespace AsyncLua.Values
 			{
 				if (TryGetArrayIndex(key, out int index) && index <= _array.Count)
 				{
-					if (_array[index - 1] is LuaNil)
+					if (_array[index - 1].IsNil)
 						return false;
 
-					SetArray(key, index, LuaNil.Instance);
+					SetArray(key, index, LuaValue.Nil);
 					return true;
 				}
 
 				if (!_positions.TryGetValue(key, out int position) || !_hash[position].Alive)
 					return false;
 
-				SetHash(key, LuaNil.Instance);
+				SetHash(key, LuaValue.Nil);
 				return true;
 			}
 		}
@@ -374,7 +374,7 @@ namespace AsyncLua.Values
 			lock (_gate)
 			{
 				if (TryGetArrayIndex(key, out int index) && index <= _array.Count)
-					return _array[index - 1] is not LuaNil;
+					return !_array[index - 1].IsNil;
 
 				return _positions.TryGetValue(key, out int position) && _hash[position].Alive;
 			}
@@ -388,9 +388,9 @@ namespace AsyncLua.Values
 		/// <returns><see langword="true"/> if the key was found; otherwise, <see langword="false"/>.</returns>
 		public bool TryGetValue(LuaValue key, out LuaValue value)
 		{
-			if (key is null || key is LuaNil)
+			if (key.IsNil)
 			{
-				value = LuaNil.Instance;
+				value = LuaValue.Nil;
 				return false;
 			}
 
@@ -398,13 +398,13 @@ namespace AsyncLua.Values
 			{
 				if (TryGetArrayIndex(key, out int index) && index <= _array.Count)
 				{
-					if (_array[index - 1] is not LuaNil)
+					if (!_array[index - 1].IsNil)
 					{
 						value = _array[index - 1];
 						return true;
 					}
 
-					value = LuaNil.Instance;
+					value = LuaValue.Nil;
 					return false;
 				}
 
@@ -414,7 +414,7 @@ namespace AsyncLua.Values
 					return true;
 				}
 
-				value = LuaNil.Instance;
+				value = LuaValue.Nil;
 				return false;
 			}
 		}
@@ -479,24 +479,7 @@ namespace AsyncLua.Values
 
 		// ── Equality ─────────────────────────────────────────────────────
 
-		/// <inheritdoc />
-		/// <remarks>
-		/// Tables use reference equality by default. If a <c>__eq</c> metamethod is required,
-		/// the runtime (LuaState) dispatches it before calling this method.
-		/// </remarks>
-		public override bool Equals(LuaValue? other)
-		{
-			return ReferenceEquals(this, other);
-		}
-
-		/// <inheritdoc />
-		public override int GetHashCode() => RuntimeHelpers.GetHashCode(this);
-
 		// ── Conversion ───────────────────────────────────────────────────
-
-		/// <inheritdoc />
-		/// <returns>All tables are truthy, including empty tables.</returns>
-		public override bool ToBoolean() => true;
 
 		/// <inheritdoc />
 		public override string ToString()
@@ -529,9 +512,9 @@ namespace AsyncLua.Values
 
 					for (int i = 0; i < _array.Count; i++)
 					{
-						if (_array[i] is LuaNil)
+						if (_array[i].IsNil)
 							continue;
-						result[index++] = new KeyValuePair<LuaValue, LuaValue>(new LuaNumber(i + 1), _array[i]);
+						result[index++] = new KeyValuePair<LuaValue, LuaValue>(new LuaValue(i + 1), _array[i]);
 					}
 
 					for (int i = 0; i < _hash.Count; i++)
@@ -562,9 +545,9 @@ namespace AsyncLua.Values
 
 					for (int i = 0; i < _array.Count; i++)
 					{
-						if (_array[i] is LuaNil)
+						if (_array[i].IsNil)
 							continue;
-						result[index++] = new LuaNumber(i + 1);
+						result[index++] = new LuaValue(i + 1);
 					}
 
 					for (int i = 0; i < _hash.Count; i++)
@@ -592,7 +575,7 @@ namespace AsyncLua.Values
 
 					for (int i = 0; i < _array.Count; i++)
 					{
-						if (_array[i] is LuaNil)
+						if (_array[i].IsNil)
 							continue;
 						result[index++] = _array[i];
 					}
@@ -637,7 +620,7 @@ namespace AsyncLua.Values
 		{
 			lock (_gate)
 			{
-				if (after is LuaNil)
+				if (after.IsNil)
 					return TryFindFirst(out key, out value);
 
 				if (TryGetArrayIndex(after, out int index) && index <= _array.Count)
@@ -646,9 +629,9 @@ namespace AsyncLua.Values
 					// cleared during the traversal, the physical slot is what anchors the position.
 					for (int i = index; i < _array.Count; i++)
 					{
-						if (_array[i] is LuaNil)
+						if (_array[i].IsNil)
 							continue;
-						key = new LuaNumber(i + 1);
+						key = new LuaValue(i + 1);
 						value = _array[i];
 						return true;
 					}
@@ -667,8 +650,8 @@ namespace AsyncLua.Values
 						return true;
 					}
 
-					key = LuaNil.Instance;
-					value = LuaNil.Instance;
+					key = LuaValue.Nil;
+					value = LuaValue.Nil;
 					return false;
 				}
 
@@ -680,9 +663,9 @@ namespace AsyncLua.Values
 		{
 			for (int i = 0; i < _array.Count; i++)
 			{
-				if (_array[i] is LuaNil)
+				if (_array[i].IsNil)
 					continue;
-				key = new LuaNumber(i + 1);
+				key = new LuaValue(i + 1);
 				value = _array[i];
 				return true;
 			}
@@ -701,8 +684,8 @@ namespace AsyncLua.Values
 				return true;
 			}
 
-			key = LuaNil.Instance;
-			value = LuaNil.Instance;
+			key = LuaValue.Nil;
+			value = LuaValue.Nil;
 			return false;
 		}
 
@@ -721,12 +704,12 @@ namespace AsyncLua.Values
 				return;
 			}
 
-			if (value is LuaNil)
+			if (value.IsNil)
 			{
-				if (index > _array.Count || _array[index - 1] is LuaNil)
+				if (index > _array.Count || _array[index - 1].IsNil)
 					return;
 
-				_array[index - 1] = LuaNil.Instance;
+				_array[index - 1] = LuaValue.Nil;
 				_liveArrayCount--;
 
 				if (index <= _densePrefix)
@@ -744,7 +727,7 @@ namespace AsyncLua.Values
 			}
 			else
 			{
-				if (_array[index - 1] is LuaNil)
+				if (_array[index - 1].IsNil)
 					_liveArrayCount++;
 				_array[index - 1] = value;
 			}
@@ -764,7 +747,7 @@ namespace AsyncLua.Values
 			if (_liveHashCount == 0) return;
 			while (true)
 			{
-				var nextKey = new LuaNumber(_array.Count + 1);
+				var nextKey = new LuaValue(_array.Count + 1);
 				if (!_positions.TryGetValue(nextKey, out int position))
 					return;
 
@@ -777,7 +760,7 @@ namespace AsyncLua.Values
 				_positions.Remove(nextKey);
 
 				entry.Alive = false;
-				entry.Value = LuaNil.Instance;
+				entry.Value = LuaValue.Nil;
 				_liveHashCount--;
 				_deadHashCount++;
 
@@ -790,7 +773,7 @@ namespace AsyncLua.Values
 		/// </summary>
 		private void ExtendPrefix()
 		{
-			while (_densePrefix < _array.Count && _array[_densePrefix] is not LuaNil)
+			while (_densePrefix < _array.Count && !_array[_densePrefix].IsNil)
 				_densePrefix++;
 		}
 
@@ -807,10 +790,10 @@ namespace AsyncLua.Values
 				var entry = _hash[position];
 				if (entry.Alive)
 				{
-					if (value is LuaNil)
+					if (value.IsNil)
 					{
 						entry.Alive = false;
-						entry.Value = LuaNil.Instance;
+						entry.Value = LuaValue.Nil;
 						_liveHashCount--;
 						_deadHashCount++;
 					}
@@ -826,10 +809,10 @@ namespace AsyncLua.Values
 				// a fresh insertion (it goes to the end of the traversal order).
 				_positions.Remove(key);
 
-				if (value is LuaNil)
+				if (value.IsNil)
 					return;
 			}
-			else if (value is LuaNil)
+			else if (value.IsNil)
 			{
 				return; // removing a key that is not there is a no-op
 			}
@@ -878,9 +861,8 @@ namespace AsyncLua.Values
 		/// </summary>
 		private static bool TryGetArrayIndex(LuaValue key, out int index)
 		{
-			if (key is LuaNumber number)
+			if (key.TryGetNumber(out var value))
 			{
-				double value = number.Value;
 				if (value >= 1 && value <= int.MaxValue && value == Math.Floor(value))
 				{
 					index = (int)value;
@@ -895,9 +877,7 @@ namespace AsyncLua.Values
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		private static void ValidateKey(LuaValue key)
 		{
-			if (key is null)
-				throw new ArgumentNullException(nameof(key));
-			if (key is LuaNil)
+			if (key.IsNil)
 				throw new ArgumentException("A Lua table key cannot be nil.", nameof(key));
 		}
 
@@ -909,18 +889,14 @@ namespace AsyncLua.Values
 
 			private LuaValueEqualityComparer() { }
 
-			public bool Equals(LuaValue? x, LuaValue? y)
+			public bool Equals(LuaValue x, LuaValue y)
 			{
-				if (ReferenceEquals(x, y))
-					return true;
-				if (x is null || y is null)
-					return false;
 				return x.Equals(y);
 			}
 
-			public int GetHashCode(LuaValue? obj)
+			public int GetHashCode(LuaValue obj)
 			{
-				return obj?.GetHashCode() ?? 0;
+				return obj.GetHashCode();
 			}
 		}
 	}

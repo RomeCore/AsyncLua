@@ -310,7 +310,7 @@ namespace AsyncLua.Compiling
 			{
 				for (int i = valueCount; i < targetCount; i++)
 				{
-					Emit(OpCode.MOVE, baseReg + i, GetConstantIndex(LuaNil.Instance),
+					Emit(OpCode.MOVE, baseReg + i, GetConstantIndex(LuaValue.Nil),
 						flags: OpFlags.KB);
 				}
 			}
@@ -413,7 +413,7 @@ namespace AsyncLua.Compiling
 					else
 					{
 						// Global variable.
-						int keyIndex = GetConstantIndex(new LuaString(ident.Name));
+						int keyIndex = GetConstantIndex(new LuaValue(ident.Name));
 						int valueReg = AllocateRegister();
 						Emit(OpCode.GETGLOBAL, valueReg, keyIndex, flags: OpFlags.KB);
 						int rightReg = AllocateRegister();
@@ -682,7 +682,7 @@ namespace AsyncLua.Compiling
 			if (node.Step is not null)
 				CompileExpression(node.Step, stepReg);
 			else
-				Emit(OpCode.MOVE, stepReg, GetConstantIndex(new LuaNumber(1)), flags: OpFlags.KB);
+				Emit(OpCode.MOVE, stepReg, GetConstantIndex(new LuaValue(1)), flags: OpFlags.KB);
 
 			// Map loop variable.
 			_locals[node.Variable] = varReg;
@@ -756,7 +756,7 @@ namespace AsyncLua.Compiling
 			{
 				// Pad uninitialised slots with nil.
 				for (int i = exprCount; i < 3; i++)
-					Emit(OpCode.MOVE, baseReg + i, GetConstantIndex(LuaNil.Instance), flags: OpFlags.KB);
+					Emit(OpCode.MOVE, baseReg + i, GetConstantIndex(LuaValue.Nil), flags: OpFlags.KB);
 			}
 
 			// Map loop variables.
@@ -862,7 +862,7 @@ namespace AsyncLua.Compiling
 					_locals[node.Name] = closureReg;
 					// Initialise the slot with nil until the CLOSURE is created.
 					Emit(OpCode.MOVE, (byte)closureReg,
-						GetConstantIndex(LuaNil.Instance), flags: OpFlags.KB);
+						GetConstantIndex(LuaValue.Nil), flags: OpFlags.KB);
 				}
 			}
 			else
@@ -956,7 +956,7 @@ namespace AsyncLua.Compiling
 
 			// Use node.MethodName if present (colon-style), otherwise node.Name (dot-style).
 			string propertyName = node.MethodName ?? node.Name;
-			int keyIndex = GetConstantIndex(new LuaString(propertyName));
+			int keyIndex = GetConstantIndex(new LuaValue(propertyName));
 
 			Emit(OpCode.SETTABLE, (byte)targetReg, (ushort)keyIndex, (ushort)closureReg,
 				OpFlags.KB);
@@ -1197,7 +1197,7 @@ namespace AsyncLua.Compiling
 				else
 				{
 					// Global variable.
-					int keyIndex = GetConstantIndex(new LuaString(ident.Name));
+					int keyIndex = GetConstantIndex(new LuaValue(ident.Name));
 					Emit(OpCode.GETGLOBAL, (byte)destReg, (ushort)keyIndex, flags: OpFlags.KB);
 				}
 			}
@@ -1317,7 +1317,7 @@ namespace AsyncLua.Compiling
 				// because GETTABLE will overwrite funcReg.
 				Emit(OpCode.MOVE, (byte)argBase, (ushort)funcReg);
 				// Now read the method into funcReg.
-				int methodKeyIndex = GetConstantIndex(new LuaString(node.Method));
+				int methodKeyIndex = GetConstantIndex(new LuaValue(node.Method));
 				Emit(OpCode.GETTABLE, (byte)funcReg, (ushort)argBase,
 					(ushort)methodKeyIndex, OpFlags.KC);
 			}
@@ -1425,7 +1425,7 @@ namespace AsyncLua.Compiling
 					while (_nextRegister < valueReg + 16)
 						AllocateRegister();
 
-					int startIndexConst = GetConstantIndex(new LuaNumber(arrayIndex));
+					int startIndexConst = GetConstantIndex(new LuaValue(arrayIndex));
 					Emit(OpCode.SETLIST, (byte)destReg, (ushort)startIndexConst,
 						(ushort)valueReg, OpFlags.KB);
 
@@ -1437,7 +1437,7 @@ namespace AsyncLua.Compiling
 					// Array element: t[arrayIndex] = value.
 					int keyReg = AllocateRegister();
 					Emit(OpCode.MOVE, (byte)keyReg,
-						(ushort)GetConstantIndex(new LuaNumber(arrayIndex)), flags: OpFlags.KB);
+						(ushort)GetConstantIndex(new LuaValue(arrayIndex)), flags: OpFlags.KB);
 					Emit(OpCode.SETTABLE, (byte)destReg, (ushort)keyReg, (ushort)valueReg);
 					arrayIndex++;
 				}
@@ -1793,7 +1793,7 @@ namespace AsyncLua.Compiling
 
 		private void EmitSETGLOBAL(string name, int srcReg)
 		{
-			int keyIndex = GetConstantIndex(new LuaString(name));
+			int keyIndex = GetConstantIndex(new LuaValue(name));
 			Emit(OpCode.SETGLOBAL, (byte)srcReg, (ushort)keyIndex, flags: OpFlags.KB);
 		}
 

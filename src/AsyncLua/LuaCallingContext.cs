@@ -156,9 +156,9 @@ namespace AsyncLua
 		/// </summary>
 		/// <param name="code">The Lua source code to execute.</param>
 		/// <param name="sourceName">Optional source name for debugging (e.g., a file name).</param>
-		/// <returns>A <see cref="LuaTuple"/> containing all return values of the executed chunk.</returns>
+		/// <returns>The return values of the executed chunk.</returns>
 		/// <exception cref="ArgumentNullException">Thrown if <paramref name="code"/> is <see langword="null"/>.</exception>
-		public LuaTuple Execute(string code, string? sourceName = null)
+		public LuaValue[] Execute(string code, string? sourceName = null)
 		{
 			return Compile(code, sourceName).Execute();
 		}
@@ -171,7 +171,7 @@ namespace AsyncLua
 		/// <param name="sourceName">Optional source name for debugging (e.g., a file name).</param>
 		/// <returns>A task that resolves to the chunk's return values.</returns>
 		/// <exception cref="ArgumentNullException">Thrown if <paramref name="code"/> is <see langword="null"/>.</exception>
-		public Task<LuaTuple> ExecuteAsync(string code, string? sourceName = null)
+		public Task<LuaValue[]> ExecuteAsync(string code, string? sourceName = null)
 		{
 			return Compile(code, sourceName).ExecuteAsync();
 		}
@@ -183,7 +183,7 @@ namespace AsyncLua
 		/// <param name="args">The arguments to pass to the function.</param>
 		/// <returns>The function's return values.</returns>
 		/// <exception cref="ArgumentNullException">Thrown if <paramref name="function"/> is <see langword="null"/>.</exception>
-		public LuaTuple Call(LuaFunction function, params LuaValue[] args)
+		public LuaValue[] Call(LuaFunction function, params LuaValue[] args)
 		{
 			if (function is null)
 				throw new ArgumentNullException(nameof(function));
@@ -198,7 +198,7 @@ namespace AsyncLua
 		/// <param name="args">The arguments to pass to the function.</param>
 		/// <returns>A task that resolves to the function's return values.</returns>
 		/// <exception cref="ArgumentNullException">Thrown if <paramref name="function"/> is <see langword="null"/>.</exception>
-		public Task<LuaTuple> CallAsync(LuaFunction function, params LuaValue[] args)
+		public Task<LuaValue[]> CallAsync(LuaFunction function, params LuaValue[] args)
 		{
 			if (function is null)
 				throw new ArgumentNullException(nameof(function));

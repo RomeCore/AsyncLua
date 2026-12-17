@@ -26,8 +26,8 @@ public class TableLibraryTests
 			table.insert(t, 4)
 			return #t, t[1], t[2], t[3], t[4]
 		");
-		Assert.Equal(4.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(4.0, Assert.IsType<LuaNumber>(result[4]).Value);
+		Assert.Equal(4.0, result[0].Number());
+		Assert.Equal(4.0, result[4].Number());
 	}
 
 	[Fact]
@@ -39,11 +39,11 @@ public class TableLibraryTests
 			table.insert(t, 2, 99)
 			return #t, t[1], t[2], t[3], t[4]
 		");
-		Assert.Equal(4.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(99.0, Assert.IsType<LuaNumber>(result[2]).Value);
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result[3]).Value);
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[4]).Value);
+		Assert.Equal(4.0, result[0].Number());
+		Assert.Equal(1.0, result[1].Number());
+		Assert.Equal(99.0, result[2].Number());
+		Assert.Equal(2.0, result[3].Number());
+		Assert.Equal(3.0, result[4].Number());
 	}
 
 	[Fact]
@@ -55,8 +55,8 @@ public class TableLibraryTests
 			table.insert(t, 'first')
 			return #t, t[1]
 		");
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal("first", Assert.IsType<LuaString>(result[1]).Value);
+		Assert.Equal(1.0, result[0].Number());
+		Assert.Equal("first", result[1].Str());
 	}
 
 	[Fact]
@@ -68,8 +68,8 @@ public class TableLibraryTests
 			table.insert(t, 4, 99)
 			return #t, t[4]
 		");
-		Assert.Equal(4.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(99.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(4.0, result[0].Number());
+		Assert.Equal(99.0, result[1].Number());
 	}
 
 	[Fact]
@@ -101,11 +101,11 @@ public class TableLibraryTests
 			local removed = table.remove(t)
 			return removed, #t, t[1], t[2], t[3]
 		");
-		Assert.Equal(30.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result[2]).Value);
-		Assert.Equal(20.0, Assert.IsType<LuaNumber>(result[3]).Value);
-		Assert.Equal(LuaNil.Instance, result[4]);
+		Assert.Equal(30.0, result[0].Number());
+		Assert.Equal(2.0, result[1].Number());
+		Assert.Equal(10.0, result[2].Number());
+		Assert.Equal(20.0, result[3].Number());
+		Assert.Equal(LuaValue.Nil, result[4]);
 	}
 
 	[Fact]
@@ -117,12 +117,12 @@ public class TableLibraryTests
 			local removed = table.remove(t, 2)
 			return removed, #t, t[1], t[2], t[3], t[4]
 		");
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[2]).Value);
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[3]).Value);
-		Assert.Equal(4.0, Assert.IsType<LuaNumber>(result[4]).Value);
-		Assert.Equal(LuaNil.Instance, result[5]);
+		Assert.Equal(2.0, result[0].Number());
+		Assert.Equal(3.0, result[1].Number());
+		Assert.Equal(1.0, result[2].Number());
+		Assert.Equal(3.0, result[3].Number());
+		Assert.Equal(4.0, result[4].Number());
+		Assert.Equal(LuaValue.Nil, result[5]);
 	}
 
 	[Fact]
@@ -130,7 +130,7 @@ public class TableLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return table.remove({})");
-		Assert.IsType<LuaNil>(result.First);
+		result.FirstValue().IsNilValue();
 	}
 
 	[Fact]
@@ -143,8 +143,8 @@ public class TableLibraryTests
 			local removed = table.remove(t, 4)
 			return removed, #t
 		");
-		Assert.IsType<LuaNil>(result[0]);
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		result[0].IsNilValue();
+		Assert.Equal(3.0, result[1].Number());
 	}
 
 	[Fact]
@@ -163,7 +163,7 @@ public class TableLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return table.concat({ 'a', 'b', 'c' }, ', ')");
-		Assert.Equal("a, b, c", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("a, b, c", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -171,7 +171,7 @@ public class TableLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return table.concat({ 'x', 'y', 'z' })");
-		Assert.Equal("xyz", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("xyz", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -179,7 +179,7 @@ public class TableLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return table.concat({})");
-		Assert.Equal("", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -188,7 +188,7 @@ public class TableLibraryTests
 		var state = CreateState();
 		// # is the dense prefix, so the hole at index 3 is outside the default range 1..#t.
 		var result = state.Execute("return table.concat({ 'a', 'b', nil, 'd' })");
-		Assert.Equal("ab", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("ab", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -205,7 +205,7 @@ public class TableLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return table.concat({ 'a', 'b', 'c', 'd' }, '-', 2, 3)");
-		Assert.Equal("b-c", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("b-c", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -213,7 +213,7 @@ public class TableLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return table.concat({ 'a', 'b', 'c' }, ',', 2)");
-		Assert.Equal("b,c", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("b,c", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -221,7 +221,7 @@ public class TableLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return table.concat({ 'a', 'b' }, ',', 3, 2)");
-		Assert.Equal("", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -229,7 +229,7 @@ public class TableLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return table.concat({ 1, 2, 3 }, ', ')");
-		Assert.Equal("1, 2, 3", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("1, 2, 3", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -261,14 +261,14 @@ public class TableLibraryTests
 			table.sort(t)
 			return t[1], t[2], t[3], t[4], t[5], t[6], t[7], t[8]
 		");
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result[2]).Value);
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[3]).Value);
-		Assert.Equal(4.0, Assert.IsType<LuaNumber>(result[4]).Value);
-		Assert.Equal(5.0, Assert.IsType<LuaNumber>(result[5]).Value);
-		Assert.Equal(6.0, Assert.IsType<LuaNumber>(result[6]).Value);
-		Assert.Equal(9.0, Assert.IsType<LuaNumber>(result[7]).Value);
+		Assert.Equal(1.0, result[0].Number());
+		Assert.Equal(1.0, result[1].Number());
+		Assert.Equal(2.0, result[2].Number());
+		Assert.Equal(3.0, result[3].Number());
+		Assert.Equal(4.0, result[4].Number());
+		Assert.Equal(5.0, result[5].Number());
+		Assert.Equal(6.0, result[6].Number());
+		Assert.Equal(9.0, result[7].Number());
 	}
 
 	[Fact]
@@ -276,7 +276,7 @@ public class TableLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("table.sort({}); return 'ok'");
-		Assert.Equal("ok", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("ok", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -284,7 +284,7 @@ public class TableLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("local t = { 42 }; table.sort(t); return t[1]");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -296,11 +296,11 @@ public class TableLibraryTests
 			table.sort(t, function(a, b) return a > b end)
 			return t[1], t[2], t[3], t[4], t[5]
 		");
-		Assert.Equal(5.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(4.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[2]).Value);
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result[3]).Value);
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[4]).Value);
+		Assert.Equal(5.0, result[0].Number());
+		Assert.Equal(4.0, result[1].Number());
+		Assert.Equal(3.0, result[2].Number());
+		Assert.Equal(2.0, result[3].Number());
+		Assert.Equal(1.0, result[4].Number());
 	}
 
 	[Fact]
@@ -312,10 +312,10 @@ public class TableLibraryTests
 			table.sort(t)
 			return t[1], t[2], t[3], t[4]
 		");
-		Assert.Equal("apple", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Equal("banana", Assert.IsType<LuaString>(result[1]).Value);
-		Assert.Equal("cherry", Assert.IsType<LuaString>(result[2]).Value);
-		Assert.Equal("date", Assert.IsType<LuaString>(result[3]).Value);
+		Assert.Equal("apple", result[0].Str());
+		Assert.Equal("banana", result[1].Str());
+		Assert.Equal("cherry", result[2].Str());
+		Assert.Equal("date", result[3].Str());
 	}
 
 	[Fact]
@@ -328,10 +328,10 @@ public class TableLibraryTests
 			return t[1], t[2], t[3], t[4]
 		");
 		// Lua convention: numbers < strings
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal("a", Assert.IsType<LuaString>(result[2]).Value);
-		Assert.Equal("b", Assert.IsType<LuaString>(result[3]).Value);
+		Assert.Equal(1.0, result[0].Number());
+		Assert.Equal(2.0, result[1].Number());
+		Assert.Equal("a", result[2].Str());
+		Assert.Equal("b", result[3].Str());
 	}
 
 	// ── table.pack ─────────────────────────────────────────────────
@@ -344,12 +344,12 @@ public class TableLibraryTests
 			local t = table.pack(10, 20, 30, 40)
 			return #t, t[1], t[2], t[3], t[4], t.n
 		");
-		Assert.Equal(4.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(20.0, Assert.IsType<LuaNumber>(result[2]).Value);
-		Assert.Equal(30.0, Assert.IsType<LuaNumber>(result[3]).Value);
-		Assert.Equal(40.0, Assert.IsType<LuaNumber>(result[4]).Value);
-		Assert.Equal(4.0, Assert.IsType<LuaNumber>(result[5]).Value);
+		Assert.Equal(4.0, result[0].Number());
+		Assert.Equal(10.0, result[1].Number());
+		Assert.Equal(20.0, result[2].Number());
+		Assert.Equal(30.0, result[3].Number());
+		Assert.Equal(40.0, result[4].Number());
+		Assert.Equal(4.0, result[5].Number());
 	}
 
 	[Fact]
@@ -357,8 +357,8 @@ public class TableLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("local t = table.pack(); return #t, t.n");
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(0.0, result[0].Number());
+		Assert.Equal(0.0, result[1].Number());
 	}
 
 	// ── table.unpack ───────────────────────────────────────────────
@@ -368,10 +368,10 @@ public class TableLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return table.unpack({ 10, 20, 30 })");
-		Assert.Equal(3, result.Count);
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(20.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(30.0, Assert.IsType<LuaNumber>(result[2]).Value);
+		Assert.Equal(3, result.Length);
+		Assert.Equal(10.0, result[0].Number());
+		Assert.Equal(20.0, result[1].Number());
+		Assert.Equal(30.0, result[2].Number());
 	}
 
 	[Fact]
@@ -379,10 +379,10 @@ public class TableLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return table.unpack({ 10, 20, 30, 40, 50 }, 2, 4)");
-		Assert.Equal(3, result.Count);
-		Assert.Equal(20.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(30.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(40.0, Assert.IsType<LuaNumber>(result[2]).Value);
+		Assert.Equal(3, result.Length);
+		Assert.Equal(20.0, result[0].Number());
+		Assert.Equal(30.0, result[1].Number());
+		Assert.Equal(40.0, result[2].Number());
 	}
 
 	[Fact]
@@ -406,9 +406,9 @@ public class TableLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return table.unpack({ 10, 20, 30 }, 2)");
-		Assert.Equal(2, result.Count);
-		Assert.Equal(20.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(30.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(2, result.Length);
+		Assert.Equal(20.0, result[0].Number());
+		Assert.Equal(30.0, result[1].Number());
 	}
 
 	// ── table.move ─────────────────────────────────────────────────
@@ -422,13 +422,13 @@ public class TableLibraryTests
 			table.move(t, 1, 3, 4)
 			return t[1], t[2], t[3], t[4], t[5], t[6], t[7]
 		");
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[2]).Value);
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[3]).Value);
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result[4]).Value);
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[5]).Value);
-		Assert.Equal(LuaNil.Instance, result[6]);
+		Assert.Equal(1.0, result[0].Number());
+		Assert.Equal(2.0, result[1].Number());
+		Assert.Equal(3.0, result[2].Number());
+		Assert.Equal(1.0, result[3].Number());
+		Assert.Equal(2.0, result[4].Number());
+		Assert.Equal(3.0, result[5].Number());
+		Assert.Equal(LuaValue.Nil, result[6]);
 	}
 
 	[Fact]
@@ -440,11 +440,11 @@ public class TableLibraryTests
 			table.move(t, 3, 5, 1)
 			return t[1], t[2], t[3], t[4], t[5]
 		");
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(4.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(5.0, Assert.IsType<LuaNumber>(result[2]).Value);
-		Assert.Equal(4.0, Assert.IsType<LuaNumber>(result[3]).Value);
-		Assert.Equal(5.0, Assert.IsType<LuaNumber>(result[4]).Value);
+		Assert.Equal(3.0, result[0].Number());
+		Assert.Equal(4.0, result[1].Number());
+		Assert.Equal(5.0, result[2].Number());
+		Assert.Equal(4.0, result[3].Number());
+		Assert.Equal(5.0, result[4].Number());
 	}
 
 	[Fact]
@@ -457,12 +457,12 @@ public class TableLibraryTests
 			local r = table.move(a, 1, 3, 2, b)
 			return r[1], r[2], r[3], r[4], r[5], r[6], r[7]
 		");
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(20.0, Assert.IsType<LuaNumber>(result[2]).Value);
-		Assert.Equal(30.0, Assert.IsType<LuaNumber>(result[3]).Value);
-		Assert.Equal(5.0, Assert.IsType<LuaNumber>(result[4]).Value);
-		Assert.Equal(LuaNil.Instance, result[5]);
+		Assert.Equal(1.0, result[0].Number());
+		Assert.Equal(10.0, result[1].Number());
+		Assert.Equal(20.0, result[2].Number());
+		Assert.Equal(30.0, result[3].Number());
+		Assert.Equal(5.0, result[4].Number());
+		Assert.Equal(LuaValue.Nil, result[5]);
 	}
 
 	[Fact]
@@ -475,7 +475,7 @@ public class TableLibraryTests
 			local r = table.move(a, 1, 2, 2, b)
 			return r == b
 		");
-		Assert.True(Assert.IsType<LuaBoolean>(result.First).Value);
+		Assert.True(result.FirstValue().Bool());
 	}
 
 	[Fact]
@@ -487,9 +487,9 @@ public class TableLibraryTests
 			table.move(t, 5, 3, 1)
 			return t[1], t[2], t[3]
 		");
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[2]).Value);
+		Assert.Equal(1.0, result[0].Number());
+		Assert.Equal(2.0, result[1].Number());
+		Assert.Equal(3.0, result[2].Number());
 	}
 
 	// ── table.create ───────────────────────────────────────────────
@@ -505,9 +505,9 @@ public class TableLibraryTests
 			t.x = 'hash'
 			return t[1], t[2], t.x
 		");
-		Assert.Equal("a", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Equal("b", Assert.IsType<LuaString>(result[1]).Value);
-		Assert.Equal("hash", Assert.IsType<LuaString>(result[2]).Value);
+		Assert.Equal("a", result[0].Str());
+		Assert.Equal("b", result[1].Str());
+		Assert.Equal("hash", result[2].Str());
 	}
 
 	[Fact]
@@ -524,6 +524,6 @@ public class TableLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("local t = table.create(5); return #t");
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(0.0, result.FirstValue().Number());
 	}
 }

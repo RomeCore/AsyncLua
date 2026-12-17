@@ -21,11 +21,11 @@ namespace AsyncLua.Libraries
 		/// </summary>
 		protected override void PopulateTable(LuaState state, LuaTable table)
 		{
-			table.Set(new LuaString("insert"), new LuaCallbackFunction(
+			table.Set(new LuaValue("insert"), new LuaCallbackFunction(
 				(ctx, args) =>
 				{
-					if (args.Length < 2 || args[0] is not LuaTable tbl)
-						return LuaTuple.Empty;
+					if (args.Length < 2 || !args[0].TryGetTable(out var tbl))
+						return [];
 
 					if (args.Length == 2)
 					{
@@ -37,7 +37,7 @@ namespace AsyncLua.Libraries
 					{
 						// table.insert(t, pos, value)
 						int e = tbl.Length + 1; // first empty element
-						int pos = (int)((LuaNumber)args[1]).Value;
+						int pos = (int)args[1].AsNumber();
 
 						// Check pos in [1, e]
 						if ((ulong)pos - 1u >= (ulong)e)
@@ -52,17 +52,17 @@ namespace AsyncLua.Libraries
 						throw new LuaRuntimeException("wrong number of arguments to 'insert'");
 					}
 
-					return LuaTuple.Empty;
+					return [];
 				}, "table.insert"));
 
-			table.Set(new LuaString("remove"), new LuaCallbackFunction(
+			table.Set(new LuaValue("remove"), new LuaCallbackFunction(
 				(ctx, args) =>
 				{
-					if (args.Length < 1 || args[0] is not LuaTable tbl)
-						return new LuaTuple(LuaNil.Instance);
+					if (args.Length < 1 || !args[0].TryGetTable(out var tbl))
+						return [LuaValue.Nil];
 
 					int size = tbl.Length;
-					int pos = args.Length > 1 ? (int)((LuaNumber)args[1]).Value : size;
+					int pos = args.Length > 1 ? (int)args[1].AsNumber() : size;
 
 					// If pos was explicitly given, validate it.
 					if (args.Length > 1 && (args.Length < 2 || (ulong)pos - 1u > (ulong)size))
@@ -76,23 +76,23 @@ namespace AsyncLua.Libraries
 					int i = pos;
 					for (; i < size; i++)
 						tbl.Set(i, tbl.Get(i + 1));
-					tbl.Set(i, LuaNil.Instance); // i == max(pos, size)
+					tbl.Set(i, LuaValue.Nil); // i == max(pos, size)
 
-					return new LuaTuple(removed);
+					return [removed];
 				}, "table.remove"));
 
-			table.Set(new LuaString("concat"), new LuaCallbackFunction(
+			table.Set(new LuaValue("concat"), new LuaCallbackFunction(
 				(ctx, args) =>
 				{
-					if (args.Length < 1 || args[0] is not LuaTable tbl)
-						return new LuaTuple(new LuaString(""));
+					if (args.Length < 1 || !args[0].TryGetTable(out var tbl))
+						return [new LuaValue("")];
 
 					string sep = args.Length > 1 ? args[1].ToString() ?? "" : "";
-					int i = args.Length > 2 ? (int)((LuaNumber)args[2]).Value : 1;
-					int last = args.Length > 3 ? (int)((LuaNumber)args[3]).Value : tbl.Length;
+					int i = args.Length > 2 ? (int)args[2].AsNumber() : 1;
+					int last = args.Length > 3 ? (int)args[3].AsNumber() : tbl.Length;
 
 					if (i > last)
-						return new LuaTuple(new LuaString(""));
+						return [new LuaValue("")];
 
 					var parts = new List<string>();
 					for (int idx = i; idx < last; idx++)
@@ -103,14 +103,14 @@ namespace AsyncLua.Libraries
 					if (i <= last)
 						AddField(tbl, last, parts);
 
-					return new LuaTuple(new LuaString(string.Concat(parts)));
+					return [new LuaValue(string.Concat(parts))];
 				}, "table.concat"));
 
-			table.Set(new LuaString("sort"), new LuaCallbackFunction(
+			table.Set(new LuaValue("sort"), new LuaCallbackFunction(
 				(ctx, args) =>
 				{
-					if (args.Length < 1 || args[0] is not LuaTable tbl)
-						return LuaTuple.Empty;
+					if (args.Length < 1 || !args[0].TryGetTable(out var tbl))
+						return [];
 
 					int n = tbl.Length;
 					if (n > 1)
@@ -120,14 +120,14 @@ namespace AsyncLua.Libraries
 						for (int i = 1; i <= n; i++)
 							list.Add(tbl.Get(i));
 
-						if (args.Length > 1 && args[1] is LuaFunction comparer)
+						if (args.Length > 1 && args[1].TryGetFunction(out var comparer))
 						{
 							// Use Lua function as comparator.
 							// Lua comparator returns true if a < b.
 							list.Sort((a, b) =>
 							{
 								var result = comparer.Invoke(ctx, new[] { a, b });
-								return result.First.ToBoolean() ? -1 : 1;
+								return result.Length > 0 && result[0].ToBoolean() ? -1 : 1;
 							});
 						}
 						else
@@ -140,34 +140,34 @@ namespace AsyncLua.Libraries
 						for (int i = 1; i <= list.Count; i++)
 							tbl.Set(i, list[i - 1]);
 						for (int i = list.Count + 1; i <= n; i++)
-							tbl.Set(i, LuaNil.Instance);
+							tbl.Set(i, LuaValue.Nil);
 					}
 
-					return LuaTuple.Empty;
+					return [];
 				}, "table.sort"));
 
-			table.Set(new LuaString("pack"), new LuaCallbackFunction(
+			table.Set(new LuaValue("pack"), new LuaCallbackFunction(
 				(ctx, args) =>
 				{
 					var t = new LuaTable(args.Length);
 					for (int i = 0; i < args.Length; i++)
 						t.Set(i + 1, args[i]);
-					t.Set(new LuaString("n"), new LuaNumber(args.Length));
-					return new LuaTuple(t);
+					t.Set(new LuaValue("n"), new LuaValue(args.Length));
+					return [t];
 				}, "table.pack"));
 
-			table.Set(new LuaString("unpack"), new LuaCallbackFunction(
+			table.Set(new LuaValue("unpack"), new LuaCallbackFunction(
 				(ctx, args) =>
 				{
-					if (args.Length < 1 || args[0] is not LuaTable tbl)
-						return LuaTuple.Empty;
+					if (args.Length < 1 || !args[0].TryGetTable(out var tbl))
+						return [];
 
 					int len = tbl.Length;
-					int i = args.Length > 1 ? (int)((LuaNumber)args[1]).Value : 1;
-					int e = args.Length > 2 ? (int)((LuaNumber)args[2]).Value : len;
+					int i = args.Length > 1 ? (int)args[1].AsNumber() : 1;
+					int e = args.Length > 2 ? (int)args[2].AsNumber() : len;
 
 					if (i > e)
-						return LuaTuple.Empty;
+						return [];
 
 					int n = e - i + 1;
 					if (n >= int.MaxValue)
@@ -177,19 +177,19 @@ namespace AsyncLua.Libraries
 					for (int idx = i; idx <= e; idx++)
 						values[idx - i] = tbl.Get(idx);
 
-					return new LuaTuple(values);
+					return values;
 				}, "table.unpack"));
 
-			table.Set(new LuaString("move"), new LuaCallbackFunction(
+			table.Set(new LuaValue("move"), new LuaCallbackFunction(
 				(ctx, args) =>
 				{
-					if (args.Length < 4 || args[0] is not LuaTable src)
-						return new LuaTuple(LuaNil.Instance);
+					if (args.Length < 4 || !args[0].TryGetTable(out var src))
+						return [LuaValue.Nil];
 
-					int f = (int)((LuaNumber)args[1]).Value;
-					int e = (int)((LuaNumber)args[2]).Value;
-					int t = (int)((LuaNumber)args[3]).Value;
-					LuaTable dst = args.Length > 4 && args[4] is LuaTable dt ? dt : src;
+					int f = (int)args[1].AsNumber();
+					int e = (int)args[2].AsNumber();
+					int t = (int)args[3].AsNumber();
+					LuaTable dst = args.Length > 4 && args[4].TryGetTable(out var dt) ? dt : src;
 
 					if (e >= f)
 					{
@@ -214,17 +214,17 @@ namespace AsyncLua.Libraries
 						}
 					}
 
-					return new LuaTuple(dst);
+					return [dst];
 				}, "table.move"));
 
-			table.Set(new LuaString("create"), new LuaCallbackFunction(
+			table.Set(new LuaValue("create"), new LuaCallbackFunction(
 				(ctx, args) =>
 				{
 					if (args.Length < 1)
 						throw new LuaRuntimeException("create: expected at least 1 argument, got 0");
 
-					double sizeseqVal = ((LuaNumber)args[0]).Value;
-					double sizerestVal = args.Length > 1 ? ((LuaNumber)args[1]).Value : 0;
+					double sizeseqVal = args[0].AsNumber();
+					double sizerestVal = args.Length > 1 ? args[1].AsNumber() : 0;
 
 					if (sizeseqVal < 0 || sizerestVal < 0 || sizeseqVal > int.MaxValue || sizerestVal > int.MaxValue)
 						throw new LuaRuntimeException("size out of range");
@@ -233,7 +233,7 @@ namespace AsyncLua.Libraries
 					int sizerest = (int)sizerestVal;
 
 					var t = new LuaTable(sizeseq + sizerest);
-					return new LuaTuple(t);
+					return [t];
 				}, "table.create"));
 		}
 
@@ -244,16 +244,16 @@ namespace AsyncLua.Libraries
 		private static void AddField(LuaTable tbl, int index, List<string> parts)
 		{
 			var v = tbl.Get(index);
-			if (v is LuaNil)
+			if (v.IsNil)
 				throw new LuaRuntimeException($"invalid value (nil) at index {index} in table for 'concat'");
 
-			if (v is LuaString s)
+			if (v.TryGetString(out var s))
 			{
-				parts.Add(s.Value);
+				parts.Add(s);
 			}
-			else if (v is LuaNumber num)
+			else if (v.Type == LuaType.Number)
 			{
-				parts.Add(num.ToString());
+				parts.Add(v.ToString());
 			}
 			else
 			{
@@ -267,16 +267,16 @@ namespace AsyncLua.Libraries
 		/// </summary>
 		private static int CompareLuaLess(LuaValue a, LuaValue b, LuaCallingContext ctx)
 		{
-			if (a is LuaNumber na && b is LuaNumber nb)
-				return na.Value < nb.Value ? -1 : (na.Value > nb.Value ? 1 : 0);
+			if (a.TryGetNumber(out var na) && b.TryGetNumber(out var nb))
+				return na < nb ? -1 : (na > nb ? 1 : 0);
 
-			if (a is LuaString sa && b is LuaString sb)
-				return string.Compare(sa.Value, sb.Value, StringComparison.Ordinal);
+			if (a.TryGetString(out var sa) && b.TryGetString(out var sb))
+				return string.Compare(sa, sb, StringComparison.Ordinal);
 
-			if (a is LuaNumber && b is LuaString)
+			if (a.Type == LuaType.Number && b.Type == LuaType.String)
 				return -1; // numbers before strings (Lua convention: number < string)
 
-			if (a is LuaString && b is LuaNumber)
+			if (a.Type == LuaType.String && b.Type == LuaType.Number)
 				return 1;
 
 			// Fallback: compare by type name as string.

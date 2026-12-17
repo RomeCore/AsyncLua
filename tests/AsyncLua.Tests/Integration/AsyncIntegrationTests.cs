@@ -16,19 +16,19 @@ public class AsyncIntegrationTests
 		state.SetGlobal("sleep", new LuaCallbackFunction(
 			new LuaCallbackFunction.AsyncCallbackDelegate(async (ctx, args) =>
 			{
-				var ms = args.Length > 0 ? (int)((LuaNumber)args[0]).Value : 0;
+				var ms = args.Length > 0 ? (int)args[0].Number() : 0;
 				await Task.Delay(ms);
-				return LuaTuple.Empty;
+				return [];
 			}), "sleep"));
 
 		// fetch(id, delay, result) — simulates an async HTTP call.
 		state.SetGlobal("fetch", new LuaCallbackFunction(
 			new LuaCallbackFunction.AsyncCallbackDelegate(async (ctx, args) =>
 			{
-				var delay = args.Length > 1 ? (int)((LuaNumber)args[1]).Value : 50;
+				var delay = args.Length > 1 ? (int)args[1].Number() : 50;
 				await Task.Delay(delay);
-				var result = args.Length > 2 ? args[2] : new LuaString("data-" + args[0].ToString());
-				return new LuaTuple(result);
+				var result = args.Length > 2 ? args[2] : new LuaValue("data-" + args[0].ToString());
+				return [result];
 			}), "fetch"));
 
 		// counter — an async function that atomically increments a counter.
@@ -36,10 +36,10 @@ public class AsyncIntegrationTests
 			new LuaCallbackFunction.AsyncCallbackDelegate(async (ctx, args) =>
 			{
 				await Task.Delay(5);
-				var counter = (LuaTable)args[0];
-				var current = ((LuaNumber)counter.Get(new LuaString("value"))).Value;
-				counter.Set(new LuaString("value"), new LuaNumber(current + 1));
-				return new LuaTuple(new LuaNumber(current + 1));
+				var counter = args[0].AsTable();
+				var current = counter.Get(new LuaValue("value")).Number();
+				counter.Set(new LuaValue("value"), new LuaValue(current + 1));
+				return [new LuaValue(current + 1)];
 			}), "increment"));
 
 		// assert
@@ -51,7 +51,7 @@ public class AsyncIntegrationTests
 					var msg = args.Length > 1 ? args[1].ToString() : "assertion failed!";
 					throw new LuaRuntimeException(msg);
 				}
-				return args.Length > 0 ? new LuaTuple(args) : LuaTuple.Empty;
+				return args.Length > 0 ? args : [];
 			}, "assert"));
 
 		// error(message)
@@ -65,42 +65,42 @@ public class AsyncIntegrationTests
 		state.SetGlobal("type", new LuaCallbackFunction(
 			(ctx, args) =>
 				args.Length == 0
-					? new LuaTuple(new LuaString("nil"))
-					: new LuaTuple(new LuaString(args[0].TypeName)),
+					? [new LuaValue("nil")]
+					: [new LuaValue(args[0].TypeName)],
 			"type"));
 
 		state.SetGlobal("tostring", new LuaCallbackFunction(
 			(ctx, args) =>
 				args.Length == 0
-					? new LuaTuple(new LuaString("nil"))
-					: new LuaTuple(new LuaString(args[0].ToString())),
+					? [new LuaValue("nil")]
+					: [new LuaValue(args[0].ToString())],
 			"tostring"));
 
 		state.SetGlobal("tonumber", new LuaCallbackFunction(
 			(ctx, args) =>
 			{
 				if (args.Length == 0 || !args[0].TryToNumber(out var n))
-					return new LuaTuple(LuaNil.Instance);
-				return new LuaTuple(new LuaNumber(n));
+					return [LuaValue.Nil];
+				return [new LuaValue(n)];
 			}, "tonumber"));
 
 		// string library
 		var strLib = new LuaTable();
-		state.Globals.Set(new LuaString("string"), strLib);
-			strLib.Set(new LuaString("sub"), new LuaCallbackFunction(
+		state.Globals.Set(new LuaValue("string"), strLib);
+			strLib.Set(new LuaValue("sub"), new LuaCallbackFunction(
 			(ctx, args) =>
 			{
 				var s = args[0].ToString();
-				var start = Math.Max(1, (int)((LuaNumber)args[1]).Value) - 1;
-				var endIdx = args.Length > 2 ? (int)((LuaNumber)args[2]).Value : s.Length;
+				var start = Math.Max(1, (int)args[1].Number()) - 1;
+				var endIdx = args.Length > 2 ? (int)args[2].Number() : s.Length;
 				var count = Math.Min(endIdx, s.Length) - start;
-				return new LuaTuple(new LuaString(s.Substring(start, count)));
+				return [new LuaValue(s.Substring(start, count))];
 			}, "string.sub"));
 
 		return state;
 	}
 
-	private static async Task<LuaTuple> ExecuteAsync(LuaState state, string code)
+	private static async Task<LuaValue[]> ExecuteAsync(LuaState state, string code)
 	{
 		return await state.ExecuteAsync(code);
 	}
@@ -123,7 +123,7 @@ public class AsyncIntegrationTests
 			return await getData()
 		");
 
-		Assert.Equal("got: data-item-42", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("got: data-item-42", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -142,10 +142,10 @@ public class AsyncIntegrationTests
 			return await loadAll()
 		");
 
-		Assert.Equal(3, result.Count);
-		Assert.Equal("alpha", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Equal("beta", Assert.IsType<LuaString>(result[1]).Value);
-		Assert.Equal("gamma", Assert.IsType<LuaString>(result[2]).Value);
+		Assert.Equal(3, result.Length);
+		Assert.Equal("alpha", result[0].Str());
+		Assert.Equal("beta", result[1].Str());
+		Assert.Equal("gamma", result[2].Str());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -182,10 +182,10 @@ public class AsyncIntegrationTests
 
 		sw.Stop();
 
-		Assert.Equal(3, result.Count);
-		Assert.Equal("one", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Equal("two", Assert.IsType<LuaString>(result[1]).Value);
-		Assert.Equal("three", Assert.IsType<LuaString>(result[2]).Value);
+		Assert.Equal(3, result.Length);
+		Assert.Equal("one", result[0].Str());
+		Assert.Equal("two", result[1].Str());
+		Assert.Equal("three", result[2].Str());
 
 		// Concurrency proven: total < 200ms (3 × 100ms sequential would be 300ms).
 		Assert.True(sw.ElapsedMilliseconds < 250,
@@ -219,10 +219,10 @@ public class AsyncIntegrationTests
 
 		sw.Stop();
 
-		Assert.Equal(3, result.Count);
-		Assert.Equal("one", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Equal("two", Assert.IsType<LuaString>(result[1]).Value);
-		Assert.Equal("three", Assert.IsType<LuaString>(result[2]).Value);
+		Assert.Equal(3, result.Length);
+		Assert.Equal("one", result[0].Str());
+		Assert.Equal("two", result[1].Str());
+		Assert.Equal("three", result[2].Str());
 
 		// Concurrency proven: total < 200ms (3 × 100ms sequential would be 300ms).
 		Assert.True(sw.ElapsedMilliseconds < 250,
@@ -266,8 +266,8 @@ public class AsyncIntegrationTests
 
 		sw.Stop();
 
-		Assert.Equal(8.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(360.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(8.0, result[0].Number());
+		Assert.Equal(360.0, result[1].Number());
 		Assert.True(sw.ElapsedMilliseconds < 250,
 			$"Fan-out concurrent execution expected < 250ms, took {sw.ElapsedMilliseconds}ms");
 	}
@@ -304,9 +304,9 @@ public class AsyncIntegrationTests
 			return combined, #results
 		");
 
-		Assert.Equal(4.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Contains("result-x", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Contains("result-z", Assert.IsType<LuaString>(result[0]).Value);
+		Assert.Equal(4.0, result[1].Number());
+		Assert.Contains("result-x", result[0].Str());
+		Assert.Contains("result-z", result[0].Str());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -346,7 +346,7 @@ public class AsyncIntegrationTests
 			return counter.value
 		");
 
-		Assert.Equal(60.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(60.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -378,9 +378,9 @@ public class AsyncIntegrationTests
 			return acc1.balance, acc2.balance, acc1.balance + acc2.balance
 		");
 
-		Assert.Equal(800.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(700.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(1500.0, Assert.IsType<LuaNumber>(result[2]).Value);  // conservation
+		Assert.Equal(800.0, result[0].Number());
+		Assert.Equal(700.0, result[1].Number());
+		Assert.Equal(1500.0, result[2].Number());  // conservation
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -393,7 +393,7 @@ public class AsyncIntegrationTests
 		var state = CreateState();
 
 		state.SetGlobal("double", new LuaCallbackFunction(
-			(ctx, args) => new LuaTuple(new LuaNumber(((LuaNumber)args[0]).Value * 2)),
+			(ctx, args) => [new LuaValue(args[0].Number() * 2)],
 			"double"));
 
 		var result = await ExecuteAsync(state, @"
@@ -407,7 +407,7 @@ public class AsyncIntegrationTests
 		");
 
 		// double(21) = 42, fetch returns "42", tonumber("42") + 1 = 43.
-		Assert.Equal(43.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(43.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -429,7 +429,7 @@ public class AsyncIntegrationTests
 		");
 
 		// Sum of 2*i for i=1..10 = 2 * 55 = 110.
-		Assert.Equal(110.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(110.0, result.FirstValue().Number());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -448,7 +448,7 @@ public class AsyncIntegrationTests
 				var id = args[0].ToString();
 				if (id == "fail")
 					throw new InvalidOperationException("fetch failed for " + id);
-				return new LuaTuple(new LuaString("ok-" + id));
+				return [new LuaValue("ok-" + id)];
 			}), "riskyFetch"));
 
 		var result = await ExecuteAsync(state, @"
@@ -466,9 +466,9 @@ public class AsyncIntegrationTests
 			return r1, r2
 		");
 
-		Assert.Equal("success: ok-good", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Contains("caught:", Assert.IsType<LuaString>(result[1]).Value);
-		Assert.Contains("fail", Assert.IsType<LuaString>(result[1]).Value);
+		Assert.Equal("success: ok-good", result[0].Str());
+		Assert.Contains("caught:", result[1].Str());
+		Assert.Contains("fail", result[1].Str());
 	}
 
 	[Fact]
@@ -483,7 +483,7 @@ public class AsyncIntegrationTests
 				var id = args[0].ToString();
 				if (id == "2" || id == "4")
 					throw new InvalidOperationException("fail-" + id);
-				return new LuaTuple(new LuaString("ok-" + id));
+				return [new LuaValue("ok-" + id)];
 			}), "maybeFail"));
 
 		var result = await ExecuteAsync(state, @"
@@ -521,8 +521,8 @@ public class AsyncIntegrationTests
 			return okCount, errCount
 		");
 
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[0]).Value);  // 3 succeeded
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result[1]).Value);  // 2 failed
+		Assert.Equal(3.0, result[0].Number());  // 3 succeeded
+		Assert.Equal(2.0, result[1].Number());  // 2 failed
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -543,7 +543,7 @@ public class AsyncIntegrationTests
 				await Task.Delay(5);
 				var val = args[0].ToString();
 				results.Add(val);
-				return new LuaTuple(new LuaString("stored:" + val));
+				return [new LuaValue("stored:" + val)];
 			}), "store"));
 
 		var result = await ExecuteAsync(state, @"
@@ -571,7 +571,7 @@ public class AsyncIntegrationTests
 			return #outputs
 		");
 
-		Assert.Equal(6.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(6.0, result.FirstValue().Number());
 		Assert.Equal(6, results.Count);
 	}
 
@@ -594,8 +594,8 @@ public class AsyncIntegrationTests
 			return r7, r10
 		");
 
-		Assert.Equal(13.0, Assert.IsType<LuaNumber>(result[0]).Value);   // F(7)
-		Assert.Equal(55.0, Assert.IsType<LuaNumber>(result[1]).Value);   // F(10)
+		Assert.Equal(13.0, result[0].Number());   // F(7)
+		Assert.Equal(55.0, result[1].Number());   // F(10)
 	}
 
 	[Fact]
@@ -611,7 +611,7 @@ public class AsyncIntegrationTests
 				await Task.Delay(10);
 				var msg = args[0].ToString();
 				sideEffects.Add(msg);
-				return LuaTuple.Empty;
+				return [];
 			}), "notify"));
 
 		var result = await ExecuteAsync(state, @"
@@ -625,7 +625,7 @@ public class AsyncIntegrationTests
 			return await fireAndForget()
 		");
 
-		Assert.Equal("done", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("done", result.FirstValue().Str());
 		Assert.Equal(3, sideEffects.Count);
 		Assert.Contains("step1", sideEffects);
 		Assert.Contains("step2", sideEffects);
@@ -649,9 +649,9 @@ public class AsyncIntegrationTests
 			return await parallel()
 		");
 
-		Assert.Equal(3, result.Count);
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(20.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(30.0, Assert.IsType<LuaNumber>(result[2]).Value);
+		Assert.Equal(3, result.Length);
+		Assert.Equal(10.0, result[0].Number());
+		Assert.Equal(20.0, result[1].Number());
+		Assert.Equal(30.0, result[2].Number());
 	}
 }

@@ -7,7 +7,7 @@ namespace AsyncLua.Tests.Compiling;
 
 public class AsyncCompilerIntegrationTests
 {
-	private static async Task<LuaTuple> CompileAndExecuteAsync(string code, LuaState? state = null)
+	private static async Task<LuaValue[]> CompileAndExecuteAsync(string code, LuaState? state = null)
 	{
 		var parser = new AsyncLuaParser();
 		var block = parser.Parse(code);
@@ -29,7 +29,7 @@ public class AsyncCompilerIntegrationTests
 			end
 			return await compute()
 		");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -41,7 +41,7 @@ public class AsyncCompilerIntegrationTests
 			end
 			return await multiply(6, 7)
 		");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -53,7 +53,7 @@ public class AsyncCompilerIntegrationTests
 			end
 			return await double(21)
 		");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -75,13 +75,13 @@ public class AsyncCompilerIntegrationTests
 			new LuaCallbackFunction.AsyncCallbackDelegate(async (ctx, args) =>
 			{
 				await barrier1.Task;
-				return new LuaTuple(new LuaNumber(100));
+				return [new LuaValue(100)];
 			})));
 		state.SetGlobal("fetch2", new LuaCallbackFunction(
 			new LuaCallbackFunction.AsyncCallbackDelegate(async (ctx, args) =>
 			{
 				await barrier2.Task;
-				return new LuaTuple(new LuaNumber(200));
+				return [new LuaValue(200)];
 			})));
 
 		var ctx = state.CreateContext();
@@ -105,24 +105,24 @@ public class AsyncCompilerIntegrationTests
 		await Task.Delay(50);
 
 		// Both tasks should be pending — calls were non-blocking.
-		var t1 = Assert.IsType<LuaTask>(ctx.Globals.Get(new LuaString("t1")));
-		var t2 = Assert.IsType<LuaTask>(ctx.Globals.Get(new LuaString("t2")));
-		Assert.Equal(LuaTaskStatus.Pending, t1.Status);
-		Assert.Equal(LuaTaskStatus.Pending, t2.Status);
+		var t1 = ctx.Globals.Get(new LuaValue("t1")).LuaTaskValue();
+		var t2 = ctx.Globals.Get(new LuaValue("t2")).LuaTaskValue();
+		Assert.Equal(TaskStatus.WaitingForActivation, t1.Status);
+		Assert.Equal(TaskStatus.WaitingForActivation, t2.Status);
 
 		// Release barriers in reverse order.
 		barrier2.SetResult(true);
 		await Task.Delay(20);
-		Assert.Equal(LuaTaskStatus.Pending, t1.Status);
-		Assert.Equal(LuaTaskStatus.Completed, t2.Status);
+		Assert.Equal(TaskStatus.WaitingForActivation, t1.Status);
+		Assert.Equal(TaskStatus.RanToCompletion, t2.Status);
 
 		barrier1.SetResult(true);
 		await Task.Delay(20);
 
 		var result = await executeTask;
-		Assert.Equal(2, result.Count);
-		Assert.Equal(100.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(200.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(2, result.Length);
+		Assert.Equal(100.0, result[0].Number());
+		Assert.Equal(200.0, result[1].Number());
 	}
 
 	[Fact]
@@ -134,9 +134,8 @@ public class AsyncCompilerIntegrationTests
 			{
 				double ms = 0;
 				if (args.Length > 0) args[0].TryToNumber(out ms);
-				var task = new LuaTask();
 				await Task.Delay((int)ms);
-				return new LuaTuple(new LuaNumber(ms));
+				return [new LuaValue(ms)];
 			}, "delay"));
 
 		var result = await CompileAndExecuteAsync(@"
@@ -147,7 +146,7 @@ public class AsyncCompilerIntegrationTests
 			return r1 + r2
 		", state);
 
-		Assert.Equal(30.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(30.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -157,14 +156,14 @@ public class AsyncCompilerIntegrationTests
 		state.SetGlobal("getNumber", new LuaCallbackFunction(
 			new LuaCallbackFunction.AsyncCallbackDelegate((ctx, args) =>
 			{
-				return Task.FromResult(new LuaTuple(new LuaNumber(42)));
+				return Task.FromResult<LuaValue[]>([new LuaValue(42)]);
 			})));
 
 		var result = await CompileAndExecuteAsync(@"
 			return await getNumber()
 		", state);
 
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -179,7 +178,7 @@ public class AsyncCompilerIntegrationTests
 			new LuaCallbackFunction.AsyncCallbackDelegate(async (ctx, args) =>
 			{
 				await Task.Delay(10);
-				return new LuaTuple(new LuaNumber(77));
+				return [new LuaValue(77)];
 			})));
 
 		var result = await CompileAndExecuteAsync(@"
@@ -187,7 +186,7 @@ public class AsyncCompilerIntegrationTests
 			return x
 		", state);
 
-		Assert.Equal(77.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(77.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -196,13 +195,13 @@ public class AsyncCompilerIntegrationTests
 		var state = new LuaState();
 		state.SetGlobal("getValue", new LuaCallbackFunction(
 			new LuaCallbackFunction.AsyncCallbackDelegate((ctx, args) =>
-				Task.FromResult(new LuaTuple(new LuaNumber(21))))));
+				Task.FromResult<LuaValue[]>([new LuaValue(21)]))));
 
 		var result = await CompileAndExecuteAsync(@"
 			return await getValue() * 2
 		", state);
 
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -223,7 +222,7 @@ public class AsyncCompilerIntegrationTests
 			return value
 		", state);
 
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -240,7 +239,7 @@ public class AsyncCompilerIntegrationTests
 			end
 			return x
 		");
-		Assert.Equal(99.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(99.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -254,7 +253,7 @@ public class AsyncCompilerIntegrationTests
 			end
 			return 0
 		");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -268,14 +267,14 @@ public class AsyncCompilerIntegrationTests
 
 		// Sync function.
 		state.SetGlobal("add", LuaCallbackFunction.From(
-			(LuaValue[] args) => new LuaNumber(
-				((LuaNumber)args[0]).Value + ((LuaNumber)args[1]).Value)));
+			(LuaValue[] args) => new LuaValue(
+				args[0].Number() + args[1].Number())));
 
 		// Async function.
 		state.SetGlobal("multiply", new LuaCallbackFunction(
 			new LuaCallbackFunction.AsyncCallbackDelegate((ctx, args) =>
-				Task.FromResult(new LuaTuple(new LuaNumber(
-					((LuaNumber)args[0]).Value * ((LuaNumber)args[1]).Value))))));
+				Task.FromResult<LuaValue[]>([new LuaValue(
+					args[0].Number() * args[1].Number())]))));
 
 		var result = await CompileAndExecuteAsync(@"
 			local sum = add(10, 32)
@@ -283,9 +282,9 @@ public class AsyncCompilerIntegrationTests
 			return sum, product
 		", state);
 
-		Assert.Equal(2, result.Count);
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result[0]).Value);  // 10 + 32
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result[1]).Value);  // 6 * 7
+		Assert.Equal(2, result.Length);
+		Assert.Equal(42.0, result[0].Number());  // 10 + 32
+		Assert.Equal(42.0, result[1].Number());  // 6 * 7
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -302,11 +301,11 @@ public class AsyncCompilerIntegrationTests
 		{
 			var barrier = new TaskCompletionSource<bool>();
 
-			async Task<LuaTuple> DelayedFunc(LuaCallingContext ctx, LuaValue[] args)
+			async Task<LuaValue[]> DelayedFunc(LuaCallingContext ctx, LuaValue[] args)
 			{
 				await barrier.Task;
 				await Task.Delay(100);
-				return new LuaTuple(new LuaNumber(((LuaNumber)args[0]).Value * 2));
+				return [new LuaValue(args[0].Number() * 2)];
 			}
 
 			var state = new LuaState();
@@ -323,10 +322,10 @@ public class AsyncCompilerIntegrationTests
 			await Task.Delay(50);
 
 			// Both tasks pending — non-blocking calls.
-			var t1 = Assert.IsType<LuaTask>(ctx.Globals.Get(new LuaString("t1")));
-			var t2 = Assert.IsType<LuaTask>(ctx.Globals.Get(new LuaString("t2")));
-			Assert.Equal(LuaTaskStatus.Pending, t1.Status);
-			Assert.Equal(LuaTaskStatus.Pending, t2.Status);
+			var t1 = ctx.Globals.Get(new LuaValue("t1")).LuaTaskValue();
+			var t2 = ctx.Globals.Get(new LuaValue("t2")).LuaTaskValue();
+			Assert.Equal(TaskStatus.WaitingForActivation, t1.Status);
+			Assert.Equal(TaskStatus.WaitingForActivation, t2.Status);
 
 			// Release barrier — both 100ms delays run concurrently.
 			var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -335,9 +334,9 @@ public class AsyncCompilerIntegrationTests
 			var result = await executeTask;
 			sw.Stop();
 
-			Assert.Equal(2, result.Count);
-			Assert.Equal(20.0, Assert.IsType<LuaNumber>(result[0]).Value);
-			Assert.Equal(40.0, Assert.IsType<LuaNumber>(result[1]).Value);
+			Assert.Equal(2, result.Length);
+			Assert.Equal(20.0, result[0].Number());
+			Assert.Equal(40.0, result[1].Number());
 
 			// Concurrent: total < 200ms (would be 200ms+ if sequential).
 			Assert.True(sw.ElapsedMilliseconds < 200,
@@ -378,9 +377,9 @@ public class AsyncCompilerIntegrationTests
 			{
 				await Task.Delay(10);
 				var t = new LuaTable();
-				t.Set(new LuaString("name"), new LuaString("Alice"));
-				t.Set(new LuaString("age"), new LuaNumber(30));
-				return new LuaTuple(t);
+				t.Set(new LuaValue("name"), new LuaValue("Alice"));
+				t.Set(new LuaValue("age"), new LuaValue(30));
+				return [t];
 			})));
 
 		var result = await CompileAndExecuteAsync(@"
@@ -397,9 +396,9 @@ public class AsyncCompilerIntegrationTests
 			return user.name, user.age
 		", state);
 
-		Assert.Equal(2, result.Count);
-		Assert.Equal("Alice", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Equal(30.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(2, result.Length);
+		Assert.Equal("Alice", result[0].Str());
+		Assert.Equal(30.0, result[1].Number());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -412,14 +411,14 @@ public class AsyncCompilerIntegrationTests
 		var state = new LuaState();
 		state.SetGlobal("getAnswer", new LuaCallbackFunction(
 			new LuaCallbackFunction.AsyncCallbackDelegate((ctx, args) =>
-				Task.FromResult(new LuaTuple(new LuaNumber(42))))));
+				Task.FromResult<LuaValue[]>([new LuaValue(42)]))));
 
 		// Call async C# callback directly (not wrapped in async Lua function).
 		var result = await CompileAndExecuteAsync(@"
 			return await getAnswer()
 		", state);
 
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -428,11 +427,11 @@ public class AsyncCompilerIntegrationTests
 		var state = new LuaState();
 		state.SetGlobal("step1", new LuaCallbackFunction(
 			new LuaCallbackFunction.AsyncCallbackDelegate((ctx, args) =>
-				Task.FromResult(new LuaTuple(new LuaNumber(10))))));
+				Task.FromResult<LuaValue[]>([new LuaValue(10)]))));
 		state.SetGlobal("step2", new LuaCallbackFunction(
 			new LuaCallbackFunction.AsyncCallbackDelegate((ctx, args) =>
-				Task.FromResult(new LuaTuple(new LuaNumber(
-					((LuaNumber)args[0]).Value * 3))))));
+				Task.FromResult<LuaValue[]>([new LuaValue(
+					args[0].Number() * 3)]))));
 
 		var result = await CompileAndExecuteAsync(@"
 			async function pipeline()
@@ -444,7 +443,7 @@ public class AsyncCompilerIntegrationTests
 		", state);
 
 		// step1 → 10, step2(10) → 30, +12 → 42
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -462,13 +461,13 @@ public class AsyncCompilerIntegrationTests
 			new LuaCallbackFunction.AsyncCallbackDelegate(async (ctx, args) =>
 			{
 				await barrier1.Task;
-				return new LuaTuple(new LuaNumber(10));
+				return [new LuaValue(10)];
 			})));
 		state.SetGlobal("task2", new LuaCallbackFunction(
 			new LuaCallbackFunction.AsyncCallbackDelegate(async (ctx, args) =>
 			{
 				await barrier2.Task;
-				return new LuaTuple(new LuaNumber(20));
+				return [new LuaValue(20)];
 			})));
 
 		var ctx = state.CreateContext();
@@ -487,20 +486,20 @@ public class AsyncCompilerIntegrationTests
 
 		// Both tasks should be pending — CALL was non-blocking.
 		// The AWAIT awaits both, and execution should not have reached _G['done_t1'] yet.
-		Assert.IsType<LuaNil>(ctx.Globals.Get(new LuaString("done_t1")));
+		ctx.Globals.Get(new LuaValue("done_t1")).IsNilValue();
 
 		// Release first task — should NOT unblock (still waiting on task2).
 		barrier1.SetResult(true);
 		await Task.Delay(20);
-		Assert.IsType<LuaNil>(ctx.Globals.Get(new LuaString("done_t1")));
+		ctx.Globals.Get(new LuaValue("done_t1")).IsNilValue();
 
 		// Release second task — now both done, execution proceeds.
 		barrier2.SetResult(true);
 		await Task.Delay(20);
 
 		var result = await executeTask;
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
-		Assert.Equal("yes", Assert.IsType<LuaString>(ctx.Globals.Get(new LuaString("done_t1"))).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
+		Assert.Equal("yes", ctx.Globals.Get(new LuaValue("done_t1")).Str());
 	}
 
 	[Fact]
@@ -509,10 +508,10 @@ public class AsyncCompilerIntegrationTests
 		var state = new LuaState();
 		state.SetGlobal("first", new LuaCallbackFunction(
 			new LuaCallbackFunction.AsyncCallbackDelegate((ctx, args) =>
-				Task.FromResult(new LuaTuple(new LuaNumber(1), new LuaNumber(2), new LuaNumber(3))))));
+				Task.FromResult<LuaValue[]>([new LuaValue(1), new LuaValue(2), new LuaValue(3)]))));
 		state.SetGlobal("second", new LuaCallbackFunction(
 			new LuaCallbackFunction.AsyncCallbackDelegate((ctx, args) =>
-				Task.FromResult(new LuaTuple(new LuaNumber(4), new LuaNumber(5))))));
+				Task.FromResult<LuaValue[]>([new LuaValue(4), new LuaValue(5)]))));
 
 		// return await first(), await second() → returns first of first, all of second
 		var result = await CompileAndExecuteAsync(@"
@@ -520,10 +519,10 @@ public class AsyncCompilerIntegrationTests
 		", state);
 
 		// first() first result = 1, second() all results = 4, 5
-		Assert.Equal(3, result.Count);
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(4.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(5.0, Assert.IsType<LuaNumber>(result[2]).Value);
+		Assert.Equal(3, result.Length);
+		Assert.Equal(1.0, result[0].Number());
+		Assert.Equal(4.0, result[1].Number());
+		Assert.Equal(5.0, result[2].Number());
 	}
 
 	[Fact]
@@ -532,10 +531,10 @@ public class AsyncCompilerIntegrationTests
 		var state = new LuaState();
 		state.SetGlobal("getA", new LuaCallbackFunction(
 			new LuaCallbackFunction.AsyncCallbackDelegate((ctx, args) =>
-				Task.FromResult(new LuaTuple(new LuaNumber(10), new LuaNumber(99))))));
+				Task.FromResult<LuaValue[]>([new LuaValue(10), new LuaValue(99)]))));
 		state.SetGlobal("getB", new LuaCallbackFunction(
 			new LuaCallbackFunction.AsyncCallbackDelegate((ctx, args) =>
-				Task.FromResult(new LuaTuple(new LuaNumber(20), new LuaNumber(88))))));
+				Task.FromResult<LuaValue[]>([new LuaValue(20), new LuaValue(88)]))));
 
 		// Each await gives only its first value to the local.
 		var result = await CompileAndExecuteAsync(@"
@@ -544,9 +543,9 @@ public class AsyncCompilerIntegrationTests
 			return a, b
 		", state);
 
-		Assert.Equal(2, result.Count);
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(20.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(2, result.Length);
+		Assert.Equal(10.0, result[0].Number());
+		Assert.Equal(20.0, result[1].Number());
 	}
 
 	[Fact]
@@ -557,11 +556,11 @@ public class AsyncCompilerIntegrationTests
 
 		var barrier = new TaskCompletionSource<bool>();
 
-		async Task<LuaTuple> DelayedTask(LuaCallingContext ctx, LuaValue[] args)
+		async Task<LuaValue[]> DelayedTask(LuaCallingContext ctx, LuaValue[] args)
 		{
 			await barrier.Task;
 			await Task.Delay(100);
-			return new LuaTuple(new LuaNumber(((LuaNumber)args[0]).Value));
+			return [new LuaValue(args[0].Number())];
 		}
 
 		var state = new LuaState();
@@ -598,10 +597,10 @@ public class AsyncCompilerIntegrationTests
 		var state = new LuaState();
 		state.SetGlobal("getX", new LuaCallbackFunction(
 			new LuaCallbackFunction.AsyncCallbackDelegate((ctx, args) =>
-				Task.FromResult(new LuaTuple(new LuaNumber(10))))));
+				Task.FromResult<LuaValue[]>([new LuaValue(10)]))));
 		state.SetGlobal("getY", new LuaCallbackFunction(
 			new LuaCallbackFunction.AsyncCallbackDelegate((ctx, args) =>
-				Task.FromResult(new LuaTuple(new LuaNumber(20))))));
+				Task.FromResult<LuaValue[]>([new LuaValue(20)]))));
 
 		// Single await first, then multi-await.
 		var result = await CompileAndExecuteAsync(@"
@@ -610,6 +609,6 @@ public class AsyncCompilerIntegrationTests
 			return x
 		", state);
 
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(10.0, result.FirstValue().Number());
 	}
 }

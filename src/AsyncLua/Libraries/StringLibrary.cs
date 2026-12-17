@@ -82,17 +82,17 @@ namespace AsyncLua.Libraries
 		/// </summary>
 		protected override void PopulateTable(LuaState state, LuaTable table)
 		{
-			table.Set(new LuaString("len"), new LuaCallbackFunction(
+			table.Set(new LuaValue("len"), new LuaCallbackFunction(
 				(ctx, args) =>
 				{
 					if (args.Length < 1)
 						throw new LuaRuntimeException("bad argument #1 to 'len' (string expected, got no value)");
 
-					return new LuaTuple(new LuaNumber(args[0].ToString().Length));
+					return [new LuaValue(args[0].ToString().Length)];
 				},
 				"string.len"));
 
-			table.Set(new LuaString("sub"), new LuaCallbackFunction(
+			table.Set(new LuaValue("sub"), new LuaCallbackFunction(
 				(ctx, args) =>
 				{
 					if (args.Length < 1)
@@ -107,17 +107,17 @@ namespace AsyncLua.Libraries
 						: len;
 
 					if (start > endIdx || start > len || endIdx < 1)
-						return new LuaTuple(LuaString.Empty);
+						return [LuaValue.EmptyString];
 
 					int count = endIdx - start + 1;
 					if (start < 1) { count += start - 1; start = 1; }
 					if (start + count - 1 > len) count = len - start + 1;
 					if (count < 0) count = 0;
 
-					return new LuaTuple(new LuaString(s.Substring(start - 1, count)));
+					return [new LuaValue(s.Substring(start - 1, count))];
 				}, "string.sub"));
 
-			table.Set(new LuaString("byte"), new LuaCallbackFunction(
+			table.Set(new LuaValue("byte"), new LuaCallbackFunction(
 				(ctx, args) =>
 				{
 					if (args.Length < 1)
@@ -140,7 +140,7 @@ namespace AsyncLua.Libraries
 					}
 
 					if (posi > pose)
-						return new LuaTuple();
+						return [];
 
 					if (pose - posi + 1 > 1000000)
 						throw new LuaRuntimeException("string slice too long");
@@ -148,13 +148,13 @@ namespace AsyncLua.Libraries
 					var results = new List<LuaValue>();
 					for (int i = posi; i <= pose; i++)
 					{
-						results.Add(new LuaNumber(
+						results.Add(new LuaValue(
 							i >= 1 && i <= len ? (int)s[i - 1] : 0));
 					}
-					return new LuaTuple(results.ToArray());
+					return results.ToArray();
 				}, "string.byte"));
 
-			table.Set(new LuaString("char"), new LuaCallbackFunction(
+			table.Set(new LuaValue("char"), new LuaCallbackFunction(
 				(ctx, args) =>
 				{
 					if (args.Length < 1)
@@ -168,30 +168,30 @@ namespace AsyncLua.Libraries
 							throw new LuaRuntimeException($"bad argument #{i + 1} to 'char' (value out of range)");
 						chars[i] = (char)c;
 					}
-					return new LuaTuple(new LuaString(new string(chars)));
+					return [new LuaValue(new string(chars))];
 				}, "string.char"));
 
-			table.Set(new LuaString("upper"), new LuaCallbackFunction(
+			table.Set(new LuaValue("upper"), new LuaCallbackFunction(
 				(ctx, args) =>
 				{
 					if (args.Length < 1)
 						throw new LuaRuntimeException("bad argument #1 to 'upper' (string expected, got no value)");
 
-					return new LuaTuple(new LuaString(args[0].ToString().ToUpperInvariant()));
+					return [new LuaValue(args[0].ToString().ToUpperInvariant())];
 				},
 				"string.upper"));
 
-			table.Set(new LuaString("lower"), new LuaCallbackFunction(
+			table.Set(new LuaValue("lower"), new LuaCallbackFunction(
 				(ctx, args) =>
 				{
 					if (args.Length < 1)
 						throw new LuaRuntimeException("bad argument #1 to 'lower' (string expected, got no value)");
 
-					return new LuaTuple(new LuaString(args[0].ToString().ToLowerInvariant()));
+					return [new LuaValue(args[0].ToString().ToLowerInvariant())];
 				},
 				"string.lower"));
 
-			table.Set(new LuaString("reverse"), new LuaCallbackFunction(
+			table.Set(new LuaValue("reverse"), new LuaCallbackFunction(
 				(ctx, args) =>
 				{
 					if (args.Length < 1)
@@ -200,10 +200,10 @@ namespace AsyncLua.Libraries
 					var s = args[0].ToString();
 					var chars = s.ToCharArray();
 					Array.Reverse(chars);
-					return new LuaTuple(new LuaString(new string(chars)));
+					return [new LuaValue(new string(chars))];
 				}, "string.reverse"));
 
-		table.Set(new LuaString("rep"), new LuaCallbackFunction(
+		table.Set(new LuaValue("rep"), new LuaCallbackFunction(
 				(ctx, args) =>
 				{
 					if (args.Length < 1)
@@ -214,20 +214,20 @@ namespace AsyncLua.Libraries
 					string sep = args.Length > 2 ? args[2].ToString() : "";
 
 					if (n <= 0 || (s.Length == 0 && sep.Length == 0))
-						return new LuaTuple(LuaString.Empty);
+						return [LuaValue.EmptyString];
 
 				// If s is empty but sep is not, result is sep repeated (n-1) times
 					if (s.Length == 0)
 					{
 						if (n <= 1)
-							return new LuaTuple(LuaString.Empty);
+							return [LuaValue.EmptyString];
 						long sepLen = (long)(n - 1) * sep.Length;
 						if (sepLen > int.MaxValue)
 							throw new LuaRuntimeException("resulting string too large");
 						var sb = new StringBuilder((int)sepLen);
 						for (int i = 1; i < n; i++)
 							sb.Append(sep);
-						return new LuaTuple(new LuaString(sb.ToString()));
+						return [new LuaValue(sb.ToString())];
 					}
 
 					long totalLen = (long)n * s.Length + (long)(n - 1) * sep.Length;
@@ -241,12 +241,12 @@ namespace AsyncLua.Libraries
 						result.Append(sep);
 						result.Append(s);
 					}
-					return new LuaTuple(new LuaString(result.ToString()));
+					return [new LuaValue(result.ToString())];
 				}, "string.rep"));
 
 			// ── Pattern-matching functions ────────────────────────────
 
-			table.Set(new LuaString("find"), new LuaCallbackFunction(
+			table.Set(new LuaValue("find"), new LuaCallbackFunction(
 				(ctx, args) =>
 				{
 					if (args.Length < 2)
@@ -260,7 +260,7 @@ namespace AsyncLua.Libraries
 					return LuaPatternMatcher.Find(s, pattern, init, plain);
 				}, "string.find"));
 
-			table.Set(new LuaString("match"), new LuaCallbackFunction(
+			table.Set(new LuaValue("match"), new LuaCallbackFunction(
 				(ctx, args) =>
 				{
 					if (args.Length < 2)
@@ -273,7 +273,7 @@ namespace AsyncLua.Libraries
 					return LuaPatternMatcher.Match(s, pattern, init);
 				}, "string.match"));
 
-			table.Set(new LuaString("gmatch"), new LuaCallbackFunction(
+			table.Set(new LuaValue("gmatch"), new LuaCallbackFunction(
 				(ctx, args) =>
 				{
 					if (args.Length < 2)
@@ -283,10 +283,10 @@ namespace AsyncLua.Libraries
 					var pattern = args[1].ToString();
 					int init = HasValue(args, 2) ? (int)CheckInteger(args, 2, "gmatch") : 1;
 
-					return new LuaTuple(LuaPatternMatcher.GMatch(s, pattern, init));
+					return [LuaPatternMatcher.GMatch(s, pattern, init)];
 				}, "string.gmatch"));
 
-			table.Set(new LuaString("gsub"), new LuaCallbackFunction(
+			table.Set(new LuaValue("gsub"), new LuaCallbackFunction(
 				(ctx, args) =>
 				{
 					if (args.Length < 3)
@@ -302,7 +302,7 @@ namespace AsyncLua.Libraries
 
 			// ── format ────────────────────────────────────────────────
 
-			table.Set(new LuaString("format"), new LuaCallbackFunction(
+			table.Set(new LuaValue("format"), new LuaCallbackFunction(
 				(ctx, args) =>
 				{
 					if (args.Length < 1)
@@ -316,12 +316,12 @@ namespace AsyncLua.Libraries
 					for (int i = 1; i < args.Length; i++)
 						fmtArgs[i - 1] = args[i];
 
-					return new LuaTuple(new LuaString(PrintfFormat(format, fmtArgs)));
+					return [new LuaValue(PrintfFormat(format, fmtArgs))];
 				}, "string.format"));
 
 			// ── pack / unpack ─────────────────────────────────────────
 
-			table.Set(new LuaString("pack"), new LuaCallbackFunction(
+			table.Set(new LuaValue("pack"), new LuaCallbackFunction(
 				(ctx, args) =>
 				{
 					if (args.Length < 1)
@@ -331,27 +331,27 @@ namespace AsyncLua.Libraries
 					var packArgs = new object[args.Length - 1];
 					for (int i = 1; i < args.Length; i++)
 					{
-						if (args[i] is LuaNumber num)
-							packArgs[i - 1] = num.Value;
-						else if (args[i] is LuaString str)
-							packArgs[i - 1] = str.Value;
+						if (args[i].TryGetNumber(out var num))
+							packArgs[i - 1] = num;
+						else if (args[i].TryGetString(out var str))
+							packArgs[i - 1] = str;
 						else
 							throw new LuaRuntimeException($"bad argument #{i + 1} to 'pack' (number or string expected)");
 					}
-					return new LuaTuple(new LuaString(StringPack(fmt, packArgs)));
+					return [new LuaValue(StringPack(fmt, packArgs))];
 				}, "string.pack"));
 
-			table.Set(new LuaString("packsize"), new LuaCallbackFunction(
+			table.Set(new LuaValue("packsize"), new LuaCallbackFunction(
 				(ctx, args) =>
 				{
 					if (args.Length < 1)
 						throw new LuaRuntimeException("bad argument #1 to 'packsize' (string expected, got no value)");
 
 					var fmt = args[0].ToString();
-					return new LuaTuple(new LuaNumber(StringPackSize(fmt)));
+					return [new LuaValue(StringPackSize(fmt))];
 				}, "string.packsize"));
 
-			table.Set(new LuaString("unpack"), new LuaCallbackFunction(
+			table.Set(new LuaValue("unpack"), new LuaCallbackFunction(
 				(ctx, args) =>
 				{
 					if (args.Length < 2)
@@ -366,27 +366,27 @@ namespace AsyncLua.Libraries
 
 			// ── dump ─────────────────────────────────────────────────
 
-			table.Set(new LuaString("dump"), new LuaCallbackFunction(
+			table.Set(new LuaValue("dump"), new LuaCallbackFunction(
 				(ctx, args) =>
 				{
 					if (args.Length == 0)
 						throw new LuaRuntimeException("bad argument #1 to 'dump' (function expected, got no value)");
 
-					if (args[0] is not LuaNativeFunction func)
+					if (!args[0].TryGetFunction(out var dumpFunc) || dumpFunc is not LuaNativeFunction func)
 						throw new LuaRuntimeException("bad argument #1 to 'dump' (function expected, got " + args[0].TypeName + ")");
 
 					bool strip = args.Length > 1 && args[1].ToBoolean();
 
 					var data = PrototypeSerializer.Serialize(func.Prototype, strip);
 					// Use Latin-1 to preserve all bytes 0-255 unchanged.
-					return new LuaTuple(new LuaString(
-						System.Text.Encoding.GetEncoding("ISO-8859-1").GetString(data)));
+					return [new LuaValue(
+						System.Text.Encoding.GetEncoding("ISO-8859-1").GetString(data))];
 				}, "string.dump"));
 
 
 			// ── String metatable ──────────────────────────────────────
 
-			state.TypeMetatables[LuaType.String] = new LuaTable
+			state.TypeMetatables[(int)LuaType.String] = new LuaTable
 			{
 				[LuaMetatableEvent.Index] = table
 			};
@@ -462,7 +462,7 @@ namespace AsyncLua.Libraries
 					{
 						case 's':
 							{
-								string s = arg?.ToString() ?? "";
+								string s = arg.ToString();
 								if (!string.IsNullOrEmpty(precision) && int.TryParse(precision, out int p))
 								{
 									if (p < s.Length)
@@ -550,7 +550,7 @@ namespace AsyncLua.Libraries
 						case 'p':
 							{
 								// Use Marshal.PtrToStringAnsi(nativeIntPtr) later
-								formatted = arg?.GetType().Name ?? "(null)";
+								formatted = arg.TypeName;
 								break;
 							}
 
@@ -590,17 +590,17 @@ namespace AsyncLua.Libraries
 			if (index >= args.Length)
 				throw new LuaRuntimeException($"bad argument #{index + 1} to '{functionName}' (number expected, got no value)");
 
-			switch (args[index])
+			if (args[index].TryGetNumber(out var number))
+				return (long)number;
+
+			if (args[index].TryGetString(out var text))
 			{
-				case LuaNumber number:
-					return (long)number.Value;
-				case LuaString str when long.TryParse(str.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long parsed):
+				if (long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out long parsed))
 					return parsed;
-				case LuaString:
-					throw new LuaRuntimeException($"bad argument #{index + 1} to '{functionName}' (number expected, got string)");
-				default:
-					throw new LuaRuntimeException($"bad argument #{index + 1} to '{functionName}' (number expected, got {args[index].TypeName})");
+				throw new LuaRuntimeException($"bad argument #{index + 1} to '{functionName}' (number expected, got string)");
 			}
+
+			throw new LuaRuntimeException($"bad argument #{index + 1} to '{functionName}' (number expected, got {args[index].TypeName})");
 		}
 
 		/// <summary>
@@ -608,7 +608,7 @@ namespace AsyncLua.Libraries
 		/// and an explicit <c>nil</c> as "use the default".
 		/// </summary>
 		private static bool HasValue(LuaValue[] args, int index) =>
-			index < args.Length && args[index] is not LuaNil;
+			index < args.Length && !args[index].IsNil;
 
 		/// <summary>
 		/// Reads the integer argument of a <c>string.format</c> conversion at the given Lua
@@ -616,19 +616,19 @@ namespace AsyncLua.Libraries
 		/// </summary>
 		private static long ToFormatInteger(LuaValue arg, int position)
 		{
-			switch (arg)
+			if (arg.TryGetNumber(out var number))
+				return (long)number;
+
+			if (arg.TryGetString(out var str))
 			{
-				case LuaNumber number:
-					return (long)number.Value;
-				case LuaString str:
-					if (long.TryParse(str.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long parsed))
-						return parsed;
-					if (double.TryParse(str.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsedFloat))
-						return (long)parsedFloat;
-					throw new LuaRuntimeException($"bad argument #{position} to 'format' (number expected, got string)");
-				default:
-					throw new LuaRuntimeException($"bad argument #{position} to 'format' (number expected, got {arg.TypeName})");
+				if (long.TryParse(str, NumberStyles.Integer, CultureInfo.InvariantCulture, out long parsed))
+					return parsed;
+				if (double.TryParse(str, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsedFloat))
+					return (long)parsedFloat;
+				throw new LuaRuntimeException($"bad argument #{position} to 'format' (number expected, got string)");
 			}
+
+			throw new LuaRuntimeException($"bad argument #{position} to 'format' (number expected, got {arg.TypeName})");
 		}
 
 		/// <summary>
@@ -636,17 +636,17 @@ namespace AsyncLua.Libraries
 		/// </summary>
 		private static double ToFormatDouble(LuaValue arg, int position)
 		{
-			switch (arg)
+			if (arg.TryGetNumber(out var number))
+				return number;
+
+			if (arg.TryGetString(out var str))
 			{
-				case LuaNumber number:
-					return number.Value;
-				case LuaString str when double.TryParse(str.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed):
+				if (double.TryParse(str, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed))
 					return parsed;
-				case LuaString:
-					throw new LuaRuntimeException($"bad argument #{position} to 'format' (number expected, got string)");
-				default:
-					throw new LuaRuntimeException($"bad argument #{position} to 'format' (number expected, got {arg.TypeName})");
+				throw new LuaRuntimeException($"bad argument #{position} to 'format' (number expected, got string)");
 			}
+
+			throw new LuaRuntimeException($"bad argument #{position} to 'format' (number expected, got {arg.TypeName})");
 		}
 
 		private static long ConvertToInt64(object arg)
@@ -955,7 +955,7 @@ namespace AsyncLua.Libraries
 			return totalSize;
 		}
 
-		private static LuaTuple StringUnpack(string fmt, string data, int pos)
+		private static LuaValue[] StringUnpack(string fmt, string data, int pos)
 		{
 			pos = NormaliseIndex(pos, data.Length) - 1; // 0-based
 			if (pos < 0 || pos > data.Length)
@@ -1014,7 +1014,7 @@ namespace AsyncLua.Libraries
 					pos += size;
 					if (pos + len > data.Length)
 						throw new LuaRuntimeException("data string too short");
-					results.Add(new LuaString(data.Substring(pos, len)));
+					results.Add(new LuaValue(data.Substring(pos, len)));
 					pos += len;
 					continue;
 				}
@@ -1024,7 +1024,7 @@ namespace AsyncLua.Libraries
 					int end = data.IndexOf('\0', pos);
 					if (end < 0)
 						throw new LuaRuntimeException("unfinished string for format 'z'");
-					results.Add(new LuaString(data.Substring(pos, end - pos)));
+					results.Add(new LuaValue(data.Substring(pos, end - pos)));
 					pos = end + 1;
 					continue;
 				}
@@ -1033,7 +1033,7 @@ namespace AsyncLua.Libraries
 				{
 					if (pos + size > data.Length)
 						throw new LuaRuntimeException("data string too short");
-					results.Add(new LuaString(data.Substring(pos, size)));
+					results.Add(new LuaValue(data.Substring(pos, size)));
 					pos += size;
 					continue;
 				}
@@ -1049,64 +1049,64 @@ namespace AsyncLua.Libraries
 				switch (opt)
 				{
 					case 'b':
-						results.Add(new LuaNumber((sbyte)bytes[0]));
+						results.Add(new LuaValue((sbyte)bytes[0]));
 						break;
 					case 'B':
-						results.Add(new LuaNumber(bytes[0]));
+						results.Add(new LuaValue(bytes[0]));
 						break;
 					case 'h':
-						results.Add(new LuaNumber(BitConverter.ToInt16(bytes, 0)));
+						results.Add(new LuaValue(BitConverter.ToInt16(bytes, 0)));
 						break;
 					case 'H':
-						results.Add(new LuaNumber(BitConverter.ToUInt16(bytes, 0)));
+						results.Add(new LuaValue(BitConverter.ToUInt16(bytes, 0)));
 						break;
 					case 'i':
 					case 'l':
 					{
 						if (size <= 2)
-							results.Add(new LuaNumber(BitConverter.ToInt16(bytes, 0)));
+							results.Add(new LuaValue(BitConverter.ToInt16(bytes, 0)));
 						else if (size <= 4)
-							results.Add(new LuaNumber(BitConverter.ToInt32(bytes, 0)));
+							results.Add(new LuaValue(BitConverter.ToInt32(bytes, 0)));
 						else
-							results.Add(new LuaNumber(BitConverter.ToInt64(bytes, 0)));
+							results.Add(new LuaValue(BitConverter.ToInt64(bytes, 0)));
 						break;
 					}
 					case 'I':
 					case 'L':
 					{
 						if (size <= 2)
-							results.Add(new LuaNumber(BitConverter.ToUInt16(bytes, 0)));
+							results.Add(new LuaValue(BitConverter.ToUInt16(bytes, 0)));
 						else if (size <= 4)
-							results.Add(new LuaNumber(BitConverter.ToUInt32(bytes, 0)));
+							results.Add(new LuaValue(BitConverter.ToUInt32(bytes, 0)));
 						else
-							results.Add(new LuaNumber(BitConverter.ToUInt64(bytes, 0)));
+							results.Add(new LuaValue(BitConverter.ToUInt64(bytes, 0)));
 						break;
 					}
 					case 'j':
-						results.Add(new LuaNumber(BitConverter.ToInt64(bytes, 0)));
+						results.Add(new LuaValue(BitConverter.ToInt64(bytes, 0)));
 						break;
 					case 'J':
-						results.Add(new LuaNumber(BitConverter.ToUInt64(bytes, 0)));
+						results.Add(new LuaValue(BitConverter.ToUInt64(bytes, 0)));
 						break;
 					case 'T':
-						results.Add(new LuaNumber(BitConverter.ToUInt64(bytes, 0)));
+						results.Add(new LuaValue(BitConverter.ToUInt64(bytes, 0)));
 						break;
 					case 'f':
-						results.Add(new LuaNumber(BitConverter.ToSingle(bytes, 0)));
+						results.Add(new LuaValue(BitConverter.ToSingle(bytes, 0)));
 						break;
 					case 'd':
-						results.Add(new LuaNumber(BitConverter.ToDouble(bytes, 0)));
+						results.Add(new LuaValue(BitConverter.ToDouble(bytes, 0)));
 						break;
 					case 'n':
-						results.Add(new LuaNumber(BitConverter.ToDouble(bytes, 0)));
+						results.Add(new LuaValue(BitConverter.ToDouble(bytes, 0)));
 						break;
 				}
 
 				pos += size;
 			}
 
-			results.Add(new LuaNumber(pos + 1)); // next position (1-based)
-			return new LuaTuple(results.ToArray());
+			results.Add(new LuaValue(pos + 1)); // next position (1-based)
+			return results.ToArray();
 		}
 
 		private static int GetPackSize(string fmt, ref int i, bool isLittle, int maxAlign)

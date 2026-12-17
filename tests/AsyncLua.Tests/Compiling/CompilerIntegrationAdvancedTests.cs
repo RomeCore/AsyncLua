@@ -11,7 +11,7 @@ namespace AsyncLua.Tests.Compiling;
 /// </summary>
 public class CompilerIntegrationAdvancedTests
 {
-	private static LuaTuple CompileAndExecute(string code, LuaCallingContext? context = null)
+	private static LuaValue[] CompileAndExecute(string code, LuaCallingContext? context = null)
 	{
 		var parser = new AsyncLuaParser();
 		var block = parser.Parse(code);
@@ -19,7 +19,7 @@ public class CompilerIntegrationAdvancedTests
 		return AsyncLuaInterpreter.Call(prototype, context ?? new LuaState().CreateContext());
 	}
 
-	private static async Task<LuaTuple> CompileAndExecuteAsync(string code, LuaState? state = null)
+	private static async Task<LuaValue[]> CompileAndExecuteAsync(string code, LuaState? state = null)
 	{
 		var parser = new AsyncLuaParser();
 		var block = parser.Parse(code);
@@ -38,7 +38,7 @@ public class CompilerIntegrationAdvancedTests
 		var state = new LuaState();
 		state.SetGlobal("pairs", new LuaCallbackFunction((ctx, args) =>
 		{
-			var t = (LuaTable)args[0];
+			var t = args[0].AsTable();
 			var keys = new List<LuaValue>();
 			var values = new List<LuaValue>();
 			foreach (var kv in t)
@@ -55,12 +55,12 @@ public class CompilerIntegrationAdvancedTests
 					var key = keys[index];
 					var val = values[index];
 					index++;
-					return new LuaTuple(key, val);
+					return [key, val];
 				}
-				return new LuaTuple(LuaNil.Instance);
+				return [LuaValue.Nil];
 			});
 			// pairs() returns: iterator, table, nil (standard Lua for-in contract)
-			return new LuaTuple(iterator, t, LuaNil.Instance);
+			return [iterator, t, LuaValue.Nil];
 		}));
 
 		var result = CompileAndExecute(@"
@@ -72,7 +72,7 @@ public class CompilerIntegrationAdvancedTests
             return sum
         ", state.CreateContext());
 
-		Assert.Equal(60.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(60.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -81,12 +81,12 @@ public class CompilerIntegrationAdvancedTests
 		var state = new LuaState();
 		state.SetGlobal("pairs", new LuaCallbackFunction((ctx, args) =>
 		{
-			var t = (LuaTable)args[0];
+			var t = args[0].AsTable();
 			var iterator = new LuaCallbackFunction((ctx2, innerArgs) =>
 			{
-				return new LuaTuple(LuaNil.Instance);
+				return [LuaValue.Nil];
 			});
-			return new LuaTuple(iterator, t, LuaNil.Instance);
+			return [iterator, t, LuaValue.Nil];
 		}));
 
 		var result = CompileAndExecute(@"
@@ -98,7 +98,7 @@ public class CompilerIntegrationAdvancedTests
             return x
         ", state.CreateContext());
 
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(0.0, result.FirstValue().Number());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -111,11 +111,11 @@ public class CompilerIntegrationAdvancedTests
 		var state = new LuaState();
 		state.SetGlobal("Increment", new LuaCallbackFunction((ctx, args) =>
 		{
-			var self = (LuaTable)args[0];
-			var delta = ((LuaNumber)args[1]).Value;
-			var current = ((LuaNumber)self.Get(new LuaString("value"))).Value;
-			self.Set(new LuaString("value"), new LuaNumber(current + delta));
-			return new LuaTuple(new LuaNumber(current + delta));
+			var self = args[0].AsTable();
+			var delta = args[1].Number();
+			var current = self.Get(new LuaValue("value")).Number();
+			self.Set(new LuaValue("value"), new LuaValue(current + delta));
+			return [new LuaValue(current + delta)];
 		}));
 
 		var result = CompileAndExecute(@"
@@ -125,7 +125,7 @@ public class CompilerIntegrationAdvancedTests
             return obj.value
         ", state.CreateContext());
 
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -142,7 +142,7 @@ public class CompilerIntegrationAdvancedTests
             ::skip::
             return x
         ");
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(1.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -162,7 +162,7 @@ public class CompilerIntegrationAdvancedTests
             return x
         ");
 		// 0 + 1 + 2 + 3 + 4 = 10
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(10.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -186,7 +186,7 @@ public class CompilerIntegrationAdvancedTests
             end
             return x
         ");
-		Assert.Equal(55.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(55.0, result.FirstValue().Number());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -204,7 +204,7 @@ public class CompilerIntegrationAdvancedTests
             return x
         ");
 		// Outer x unchanged.
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(10.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -221,7 +221,7 @@ public class CompilerIntegrationAdvancedTests
             end
             return x
         ");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -232,42 +232,42 @@ public class CompilerIntegrationAdvancedTests
 	public void AndOperator_BothTrue_ReturnsSecond()
 	{
 		var result = CompileAndExecute("return true and 42");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
 	public void AndOperator_FirstFalse_ReturnsFirst()
 	{
 		var result = CompileAndExecute("return false and 42");
-		Assert.Same(LuaBoolean.False, result.First);
+		Assert.Equal(LuaValue.False, result.FirstValue());
 	}
 
 	[Fact]
 	public void AndOperator_Nil_ReturnsNil()
 	{
 		var result = CompileAndExecute("return nil and 42");
-		Assert.IsType<LuaNil>(result.First);
+		result.FirstValue().IsNilValue();
 	}
 
 	[Fact]
 	public void OrOperator_FirstTrue_ReturnsFirst()
 	{
 		var result = CompileAndExecute("return 42 or 99");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
 	public void OrOperator_FirstFalse_ReturnsSecond()
 	{
 		var result = CompileAndExecute("return false or 42");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
 	public void OrOperator_FirstNil_ReturnsSecond()
 	{
 		var result = CompileAndExecute("return nil or 'default'");
-		Assert.Equal("default", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("default", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -278,7 +278,7 @@ public class CompilerIntegrationAdvancedTests
             local function getB() return 42 end
             return getA() or getB()
         ");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -289,14 +289,14 @@ public class CompilerIntegrationAdvancedTests
 	public void Length_String_ReturnsLength()
 	{
 		var result = CompileAndExecute("return #'hello'");
-		Assert.Equal(5.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(5.0, result.FirstValue().Number());
 	}
 
 	[Fact]
 	public void Length_EmptyString_ReturnsZero()
 	{
 		var result = CompileAndExecute("return #''");
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(0.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -306,7 +306,7 @@ public class CompilerIntegrationAdvancedTests
             local t = {10, 20, 30}
             return #t
         ");
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(3.0, result.FirstValue().Number());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -321,12 +321,12 @@ public class CompilerIntegrationAdvancedTests
 		{
 			double total = 0;
 			foreach (var a in args)
-				total += ((LuaNumber)a).Value;
-			return new LuaTuple(new LuaNumber(total));
+				total += a.Number();
+			return [new LuaValue(total)];
 		}));
 
 		var result = CompileAndExecute("return sum(1, 2, 3, 4)", state.CreateContext());
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(10.0, result.FirstValue().Number());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -340,7 +340,7 @@ public class CompilerIntegrationAdvancedTests
             local a, b = 10, 32
             return a + b
         ");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -350,10 +350,10 @@ public class CompilerIntegrationAdvancedTests
             local a, b, c = 1, 2
             return a, b, c
         ");
-		Assert.Equal(3, result.Count);
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.IsType<LuaNil>(result[2]);
+		Assert.Equal(3, result.Length);
+		Assert.Equal(1.0, result[0].Number());
+		Assert.Equal(2.0, result[1].Number());
+		result[2].IsNilValue();
 	}
 
 	[Fact]
@@ -363,9 +363,9 @@ public class CompilerIntegrationAdvancedTests
             local a, b = 1, 2, 3, 4
             return a, b
         ");
-		Assert.Equal(2, result.Count);
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(2, result.Length);
+		Assert.Equal(1.0, result[0].Number());
+		Assert.Equal(2.0, result[1].Number());
 	}
 
 	[Fact]
@@ -376,9 +376,9 @@ public class CompilerIntegrationAdvancedTests
             a, b = b, a
             return a, b
         ");
-		Assert.Equal(2, result.Count);
-		Assert.Equal(32.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(2, result.Length);
+		Assert.Equal(32.0, result[0].Number());
+		Assert.Equal(10.0, result[1].Number());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -401,9 +401,9 @@ public class CompilerIntegrationAdvancedTests
             return sum, i
         ");
 		// 0 + 1 + 2 + 3 + 4 = 10, i = 5
-		Assert.Equal(2, result.Count);
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(5.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(2, result.Length);
+		Assert.Equal(10.0, result[0].Number());
+		Assert.Equal(5.0, result[1].Number());
 	}
 
 	[Fact]
@@ -421,9 +421,9 @@ public class CompilerIntegrationAdvancedTests
             until false
             return sum, i
         ");
-		Assert.Equal(2, result.Count);
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(5.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(2, result.Length);
+		Assert.Equal(10.0, result[0].Number());
+		Assert.Equal(5.0, result[1].Number());
 	}
 
 	[Fact]
@@ -442,9 +442,9 @@ public class CompilerIntegrationAdvancedTests
             return sum, last
         ");
 		// 1 + 2 + 3 + 4 + 5 = 15
-		Assert.Equal(2, result.Count);
-		Assert.Equal(15.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(6.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(2, result.Length);
+		Assert.Equal(15.0, result[0].Number());
+		Assert.Equal(6.0, result[1].Number());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -463,9 +463,9 @@ public class CompilerIntegrationAdvancedTests
             end
             return x, y
         ");
-		Assert.Equal(2, result.Count);
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(32.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(2, result.Length);
+		Assert.Equal(10.0, result[0].Number());
+		Assert.Equal(32.0, result[1].Number());
 	}
 
 	[Fact]
@@ -478,9 +478,9 @@ public class CompilerIntegrationAdvancedTests
             end
             return test(32), x
         ");
-		Assert.Equal(2, result.Count);
-		Assert.Equal(64.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(2, result.Length);
+		Assert.Equal(64.0, result[0].Number());
+		Assert.Equal(10.0, result[1].Number());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -491,35 +491,35 @@ public class CompilerIntegrationAdvancedTests
 	public void String_NewlineEscape_Works()
 	{
 		var result = CompileAndExecute("return 'hello\\nworld'");
-		Assert.Equal("hello\nworld", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("hello\nworld", result.FirstValue().Str());
 	}
 
 	[Fact]
 	public void String_TabEscape_Works()
 	{
 		var result = CompileAndExecute("return 'col1\\tcol2'");
-		Assert.Equal("col1\tcol2", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("col1\tcol2", result.FirstValue().Str());
 	}
 
 	[Fact]
 	public void String_BackslashEscape_Works()
 	{
 		var result = CompileAndExecute("return 'path\\\\to\\\\file'");
-		Assert.Equal("path\\to\\file", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("path\\to\\file", result.FirstValue().Str());
 	}
 
 	[Fact]
 	public void String_QuoteEscape_Works()
 	{
 		var result = CompileAndExecute("return 'it\\'s working'");
-		Assert.Equal("it's working", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("it's working", result.FirstValue().Str());
 	}
 
 	[Fact]
 	public void String_LongBracket_Works()
 	{
 		var result = CompileAndExecute("return [[hello\nworld]]");
-		Assert.Equal("hello\nworld", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("hello\nworld", result.FirstValue().Str());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -544,10 +544,10 @@ public class CompilerIntegrationAdvancedTests
             local r3 = c2()  -- 1 (separate closure)
             return r1, r2, r3
         ");
-		Assert.Equal(3, result.Count);
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[2]).Value);
+		Assert.Equal(3, result.Length);
+		Assert.Equal(1.0, result[0].Number());
+		Assert.Equal(2.0, result[1].Number());
+		Assert.Equal(1.0, result[2].Number());
 	}
 
 	[Fact]
@@ -563,9 +563,9 @@ public class CompilerIntegrationAdvancedTests
             local add32 = makeAdder(32)
             return add10(32), add32(10)
         ");
-		Assert.Equal(2, result.Count);
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result[0]).Value);  // 10 + 32
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result[1]).Value);  // 32 + 10
+		Assert.Equal(2, result.Length);
+		Assert.Equal(42.0, result[0].Number());  // 10 + 32
+		Assert.Equal(42.0, result[1].Number());  // 32 + 10
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -585,7 +585,7 @@ public class CompilerIntegrationAdvancedTests
             return factorial(5)
         ");
 		// 5! = 120
-		Assert.Equal(120.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(120.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -601,7 +601,7 @@ public class CompilerIntegrationAdvancedTests
             return fib(10)
         ");
 		// fib(10) = 55
-		Assert.Equal(55.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(55.0, result.FirstValue().Number());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -616,7 +616,7 @@ public class CompilerIntegrationAdvancedTests
 			new LuaCallbackFunction.AsyncCallbackDelegate(async (ctx, args) =>
 			{
 				await Task.Delay(1);
-				return new LuaTuple(new LuaNumber(((LuaNumber)args[0]).Value));
+				return [new LuaValue(args[0].Number())];
 			})));
 
 		var result = await CompileAndExecuteAsync(@"
@@ -631,7 +631,7 @@ public class CompilerIntegrationAdvancedTests
         ", state);
 
 		// 1 + 2 + 3 + 4 + 5 = 15
-		Assert.Equal(15.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(15.0, result.FirstValue().Number());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -659,7 +659,7 @@ public class CompilerIntegrationAdvancedTests
 			new LuaCallbackFunction.AsyncCallbackDelegate(async (ctx, args) =>
 			{
 				await Task.Delay(10);
-				return new LuaTuple(new LuaNumber(99));
+				return [new LuaValue(99)];
 			})));
 
 		var result = await CompileAndExecuteAsync(@"
@@ -674,7 +674,7 @@ public class CompilerIntegrationAdvancedTests
             return x
         ", state);
 
-		Assert.Equal(99.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(99.0, result.FirstValue().Number());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -688,7 +688,7 @@ public class CompilerIntegrationAdvancedTests
             local t = {a = {x = 10, y = 20}, b = {x = 30, y = 40}}
             return t.a.x + t.b.y
         ");
-		Assert.Equal(50.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(50.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -699,7 +699,7 @@ public class CompilerIntegrationAdvancedTests
             t['key'] = 42
             return t.key
         ");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -709,10 +709,10 @@ public class CompilerIntegrationAdvancedTests
             local t = {10, 20, name = 'test', 30}
             return t[1], t[3], t.name
         ");
-		Assert.Equal(3, result.Count);
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(30.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal("test", Assert.IsType<LuaString>(result[2]).Value);
+		Assert.Equal(3, result.Length);
+		Assert.Equal(10.0, result[0].Number());
+		Assert.Equal(30.0, result[1].Number());
+		Assert.Equal("test", result[2].Str());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -731,7 +731,7 @@ public class CompilerIntegrationAdvancedTests
             ]]
             return x  -- returns 10
         ");
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(10.0, result.FirstValue().Number());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -742,7 +742,7 @@ public class CompilerIntegrationAdvancedTests
 	public void Power_IntegerExponents_Works()
 	{
 		var result = CompileAndExecute("return 2 ^ 10");
-		Assert.Equal(1024.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(1024.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -750,7 +750,7 @@ public class CompilerIntegrationAdvancedTests
 	{
 		// 2 ^ 3 ^ 2 = 2 ^ (3 ^ 2) = 2 ^ 9 = 512 (right-associative)
 		var result = CompileAndExecute("return 2 ^ 3 ^ 2");
-		Assert.Equal(512.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(512.0, result.FirstValue().Number());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -764,7 +764,7 @@ public class CompilerIntegrationAdvancedTests
             myGlobal = 42
             return myGlobal
         ");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -781,6 +781,6 @@ public class CompilerIntegrationAdvancedTests
 			AsyncLuaCompiler.Compile(new AsyncLuaParser().Parse("return counter"), sourceName: "test"),
 			ctx);
 
-		Assert.Equal(100.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(100.0, result.FirstValue().Number());
 	}
 }

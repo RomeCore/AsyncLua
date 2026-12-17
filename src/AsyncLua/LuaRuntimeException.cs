@@ -51,8 +51,8 @@ namespace AsyncLua
 		/// a string gains the source position, any other value is returned untouched. This is
 		/// what <c>pcall</c> returns and what an <c>xpcall</c> message handler receives.
 		/// </summary>
-		public LuaValue ErrorValueWithPosition => Position.IsValid && ErrorValue is LuaString s
-			? new LuaString($"{s.Value}\n{Position}")
+		public LuaValue ErrorValueWithPosition => Position.IsValid && ErrorValue.TryGetString(out var s)
+			? new LuaValue($"{s}\n{Position}")
 			: ErrorValue;
 
 		/// <summary>
@@ -69,7 +69,7 @@ namespace AsyncLua
 		public LuaRuntimeException(string message) : base(message)
 		{
 			OriginalMessage = message;
-			ErrorValue = new LuaString(message);
+			ErrorValue = new LuaValue(message);
 			AddPosition = true;
 		}
 
@@ -83,7 +83,7 @@ namespace AsyncLua
 		{
 			OriginalMessage = message;
 			Position = position;
-			ErrorValue = new LuaString(message);
+			ErrorValue = new LuaValue(message);
 			AddPosition = true;
 		}
 
@@ -96,7 +96,7 @@ namespace AsyncLua
 		public LuaRuntimeException(string message, Exception? inner) : base(message, inner)
 		{
 			OriginalMessage = message;
-			ErrorValue = new LuaString(message);
+			ErrorValue = new LuaValue(message);
 			AddPosition = true;
 		}
 
@@ -111,7 +111,7 @@ namespace AsyncLua
 		{
 			OriginalMessage = message;
 			Position = position;
-			ErrorValue = new LuaString(message);
+			ErrorValue = new LuaValue(message);
 			AddPosition = true;
 		}
 
@@ -149,7 +149,7 @@ namespace AsyncLua
 		/// Returns the text of an error value: a string is used verbatim, anything else is
 		/// rendered the way <c>tostring</c> would render it.
 		/// </summary>
-		private static string TextOf(LuaValue value) => value is LuaString s ? s.Value : value.ToString();
+		private static string TextOf(LuaValue value) => value.TryGetString(out var s) ? s : value.ToString();
 
 		/// <summary>
 		/// Appends the source position to the message, skipping the append when the position

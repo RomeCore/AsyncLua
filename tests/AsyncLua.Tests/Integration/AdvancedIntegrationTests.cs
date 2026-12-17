@@ -28,23 +28,23 @@ public class AdvancedIntegrationTests
 				for (int i = 0; i < args.Length; i++)
 					parts[i] = args[i].ToString();
 				System.Diagnostics.Debug.WriteLine(string.Join("\t", parts));
-				return LuaTuple.Empty;
+				return [];
 			}, "print"));
 
 		// type(value)
 		state.SetGlobal("type", new LuaCallbackFunction(
 			(ctx, args) =>
 				args.Length == 0
-					? new LuaTuple(new LuaString("nil"))
-					: new LuaTuple(new LuaString(args[0].TypeName)),
+					? [new LuaValue("nil")]
+					: [new LuaValue(args[0].TypeName)],
 			"type"));
 
 		// tostring(value)
 		state.SetGlobal("tostring", new LuaCallbackFunction(
 			(ctx, args) =>
 				args.Length == 0
-					? new LuaTuple(new LuaString("nil"))
-					: new LuaTuple(new LuaString(args[0].ToString())),
+					? [new LuaValue("nil")]
+					: [new LuaValue(args[0].ToString())],
 			"tostring"));
 
 		// tonumber(value)
@@ -52,8 +52,8 @@ public class AdvancedIntegrationTests
 			(ctx, args) =>
 			{
 				if (args.Length == 0 || !args[0].TryToNumber(out var n))
-					return new LuaTuple(LuaNil.Instance);
-				return new LuaTuple(new LuaNumber(n));
+					return [LuaValue.Nil];
+				return [new LuaValue(n)];
 			}, "tonumber"));
 
 		// error(message)
@@ -72,107 +72,112 @@ public class AdvancedIntegrationTests
 					var msg = args.Length > 1 ? args[1].ToString() : "assertion failed!";
 					throw new LuaRuntimeException(msg);
 				}
-				return args.Length > 0 ? new LuaTuple(args) : LuaTuple.Empty;
+				return args.Length > 0 ? args : [];
 			}, "assert"));
 
 		// ipairs(t) — works around TFORCALL state-update quirk by returning table as second value.
 		state.SetGlobal("ipairs", new LuaCallbackFunction(
 			(ctx, args) =>
 			{
-				if (args.Length == 0 || args[0] is not LuaTable t)
-					return new LuaTuple(LuaNil.Instance);
+				if (args.Length == 0 || args[0].Type != LuaType.Table)
+					return [LuaValue.Nil];
+				var t = args[0].AsTable();
 				var iter = new LuaCallbackFunction(
 					(ctx2, args2) =>
 					{
-						var tbl = (LuaTable)args2[0];
+						var tbl = args2[0].AsTable();
 						var prev = args2[1];
-						int idx = prev is LuaNil ? 1 : (int)((LuaNumber)prev).Value + 1;
+						int idx = prev.Type == LuaType.Nil ? 1 : (int)prev.Number() + 1;
 						var val = tbl.Get(idx);
-						if (val is LuaNil) return new LuaTuple(LuaNil.Instance);
-						return new LuaTuple(new LuaNumber(idx), val);
+						if (val.Type == LuaType.Nil) return [LuaValue.Nil];
+						return [new LuaValue(idx), val];
 					}, "ipairs_iter");
-				return new LuaTuple(iter, t, new LuaNumber(0));
+				return [iter, t, new LuaValue(0)];
 			}, "ipairs"));
 
 		// pairs(t) — stateless next-like iterator, fresh for each for-in loop.
 		state.SetGlobal("pairs", new LuaCallbackFunction(
 			(ctx, args) =>
 			{
-				if (args.Length == 0 || args[0] is not LuaTable t)
-					return new LuaTuple(LuaNil.Instance);
+				if (args.Length == 0 || args[0].Type != LuaType.Table)
+					return [LuaValue.Nil];
+				var t = args[0].AsTable();
 				var nextFunc = new LuaCallbackFunction(
 					(ctx2, args2) =>
 					{
-						var tbl = (LuaTable)args2[0];
+						var tbl = args2[0].AsTable();
 						var prevKey = args2[1];
-						LuaValue? foundKey = null;
-						LuaValue? foundVal = null;
-						bool prevFound = prevKey is LuaNil;
+						var foundKey = LuaValue.Nil;
+						var foundVal = LuaValue.Nil;
+						bool prevFound = prevKey.Type == LuaType.Nil;
 						foreach (var kvp in tbl)
 						{
 							if (prevFound) { foundKey = kvp.Key; foundVal = kvp.Value; break; }
 							if (kvp.Key.Equals(prevKey)) prevFound = true;
 						}
-						if (foundKey is null) return new LuaTuple(LuaNil.Instance);
-						return new LuaTuple(foundKey, foundVal!);
+						if (foundKey.IsNil) return [LuaValue.Nil];
+						return [foundKey, foundVal];
 					}, "next");
-				return new LuaTuple(nextFunc, t, LuaNil.Instance);
+				return [nextFunc, t, LuaValue.Nil];
 			}, "pairs"));
 
 		// table.insert(t, [pos,] value)
 		state.SetGlobal("table_insert", new LuaCallbackFunction(
 			(ctx, args) =>
 			{
-				if (args.Length < 2 || args[0] is not LuaTable tbl)
-					return LuaTuple.Empty;
+				if (args.Length < 2 || args[0].Type != LuaType.Table)
+					return [];
+				var tbl = args[0].AsTable();
 				if (args.Length == 2)
 					tbl.Set(tbl.Length + 1, args[1]);
 				else
 				{
-					var pos = (int)((LuaNumber)args[1]).Value;
+					var pos = (int)args[1].Number();
 					int len = tbl.Length;
 					for (int i = len; i >= pos; i--)
 						tbl.Set(i + 1, tbl.Get(i));
 					tbl.Set(pos, args[2]);
 				}
-				return LuaTuple.Empty;
+				return [];
 			}, "table_insert"));
 
 		// table.remove(t, [pos])
 		state.SetGlobal("table_remove", new LuaCallbackFunction(
 			(ctx, args) =>
 			{
-				if (args.Length < 1 || args[0] is not LuaTable tbl)
-					return new LuaTuple(LuaNil.Instance);
-				int pos = args.Length > 1 ? (int)((LuaNumber)args[1]).Value : tbl.Length;
+				if (args.Length < 1 || args[0].Type != LuaType.Table)
+					return [LuaValue.Nil];
+				var tbl = args[0].AsTable();
+				int pos = args.Length > 1 ? (int)args[1].Number() : tbl.Length;
 				var removed = tbl.Get(pos);
-				tbl.Set(pos, LuaNil.Instance);
+				tbl.Set(pos, LuaValue.Nil);
 				int len = tbl.Length;
 				for (int i = pos + 1; i <= len + 1; i++)
 				{
 					var next = tbl.Get(i);
 					tbl.Set(i - 1, next);
-					if (next is LuaNil) break;
+					if (next.Type == LuaType.Nil) break;
 				}
-				return new LuaTuple(removed);
+				return [removed];
 			}, "table_remove"));
 
 		// table.concat(t, [sep])
 		state.SetGlobal("table_concat", new LuaCallbackFunction(
 			(ctx, args) =>
 			{
-				if (args.Length < 1 || args[0] is not LuaTable tbl)
-					return new LuaTuple(new LuaString(""));
+				if (args.Length < 1 || args[0].Type != LuaType.Table)
+					return [new LuaValue("")];
+				var tbl = args[0].AsTable();
 
 				var sep = args.Length > 1 ? args[1].ToString() : "";
 				var parts = new System.Collections.Generic.List<string>();
 				for (int i = 1; ; i++)
 				{
 					var v = tbl.Get(i);
-					if (v is LuaNil) break;
+					if (v.Type == LuaType.Nil) break;
 					parts.Add(v.ToString());
 				}
-				return new LuaTuple(new LuaString(string.Join(sep, parts)));
+				return [new LuaValue(string.Join(sep, parts))];
 			}, "table_concat"));
 
 		// math.sqrt, math.floor, math.abs, math.max, math.min
@@ -188,32 +193,32 @@ public class AdvancedIntegrationTests
 	private static void RegisterMathFunctions(LuaState state)
 	{
 		var math = new LuaTable();
-		state.Globals.Set(new LuaString("math"), math);
+		state.Globals.Set(new LuaValue("math"), math);
 
-		math.Set(new LuaString("sqrt"), new LuaCallbackFunction(
-			(ctx, args) => new LuaTuple(new LuaNumber(
-				Math.Sqrt(((LuaNumber)args[0]).Value))), "math.sqrt"));
+		math.Set(new LuaValue("sqrt"), new LuaCallbackFunction(
+			(ctx, args) => [new LuaValue(
+				Math.Sqrt(args[0].Number()))], "math.sqrt"));
 
-		math.Set(new LuaString("floor"), new LuaCallbackFunction(
-			(ctx, args) => new LuaTuple(new LuaNumber(
-				Math.Floor(((LuaNumber)args[0]).Value))), "math.floor"));
+		math.Set(new LuaValue("floor"), new LuaCallbackFunction(
+			(ctx, args) => [new LuaValue(
+				Math.Floor(args[0].Number()))], "math.floor"));
 
-		math.Set(new LuaString("abs"), new LuaCallbackFunction(
-			(ctx, args) => new LuaTuple(new LuaNumber(
-				Math.Abs(((LuaNumber)args[0]).Value))), "math.abs"));
+		math.Set(new LuaValue("abs"), new LuaCallbackFunction(
+			(ctx, args) => [new LuaValue(
+				Math.Abs(args[0].Number()))], "math.abs"));
 
-		math.Set(new LuaString("max"), new LuaCallbackFunction(
-			(ctx, args) => new LuaTuple(new LuaNumber(
-				Math.Max(((LuaNumber)args[0]).Value, ((LuaNumber)args[1]).Value))),
+		math.Set(new LuaValue("max"), new LuaCallbackFunction(
+			(ctx, args) => [new LuaValue(
+				Math.Max(args[0].Number(), args[1].Number()))],
 			"math.max"));
 
-		math.Set(new LuaString("min"), new LuaCallbackFunction(
-			(ctx, args) => new LuaTuple(new LuaNumber(
-				Math.Min(((LuaNumber)args[0]).Value, ((LuaNumber)args[1]).Value))),
+		math.Set(new LuaValue("min"), new LuaCallbackFunction(
+			(ctx, args) => [new LuaValue(
+				Math.Min(args[0].Number(), args[1].Number()))],
 			"math.min"));
 
-		math.Set(new LuaString("pi"), new LuaNumber(Math.PI));
-		math.Set(new LuaString("huge"), new LuaNumber(double.PositiveInfinity));
+		math.Set(new LuaValue("pi"), new LuaValue(Math.PI));
+		math.Set(new LuaValue("huge"), new LuaValue(double.PositiveInfinity));
 	}
 
 	private static void RegisterMetatableFunctions(LuaState state)
@@ -221,87 +226,89 @@ public class AdvancedIntegrationTests
 		state.SetGlobal("setmetatable", new LuaCallbackFunction(
 			(ctx, args) =>
 			{
-				if (args.Length < 1) return new LuaTuple(LuaNil.Instance);
+				if (args.Length < 1) return [LuaValue.Nil];
 				var target = args[0];
-				if (args.Length < 2 || args[1] is LuaNil)
-					target.Metatable = null;
-				else if (args[1] is LuaTable mtTable)
-					target.Metatable = mtTable;
-				return new LuaTuple(target);
+				if (args.Length < 2 || args[1].Type == LuaType.Nil)
+					target.AsObject().Metatable = null;
+				else if (args[1].Type == LuaType.Table)
+					target.AsObject().Metatable = args[1].AsTable();
+				return [target];
 			}, "setmetatable"));
 
 		state.SetGlobal("getmetatable", new LuaCallbackFunction(
 			(ctx, args) =>
 			{
-				if (args.Length == 0) return new LuaTuple(LuaNil.Instance);
-				var mt = args[0].Metatable;
-				if (mt == null) return new LuaTuple(LuaNil.Instance);
-				return new LuaTuple(mt);
+				if (args.Length == 0) return [LuaValue.Nil];
+				var mt = args[0].Type is LuaType.Table or LuaType.Function or LuaType.UserData or LuaType.Thread ? args[0].AsObject().Metatable : null;
+				if (mt == null) return [LuaValue.Nil];
+				return [mt];
 			}, "getmetatable"));
 
 		state.SetGlobal("rawget", new LuaCallbackFunction(
 			(ctx, args) =>
 			{
-				if (args.Length < 2 || args[0] is not LuaTable table)
-					return new LuaTuple(LuaNil.Instance);
-				return new LuaTuple(table.Get(args[1]));
+				if (args.Length < 2 || args[0].Type != LuaType.Table)
+					return [LuaValue.Nil];
+				var table = args[0].AsTable();
+				return [table.Get(args[1])];
 			}, "rawget"));
 
 		state.SetGlobal("rawset", new LuaCallbackFunction(
 			(ctx, args) =>
 			{
-				if (args.Length < 3 || args[0] is not LuaTable table)
-					return new LuaTuple(LuaNil.Instance);
+				if (args.Length < 3 || args[0].Type != LuaType.Table)
+					return [LuaValue.Nil];
+				var table = args[0].AsTable();
 				table.Set(args[1], args[2]);
-				return new LuaTuple(table);
+				return [table];
 			}, "rawset"));
 	}
 
 	private static void RegisterStringFunctions(LuaState state)
 	{
 		var strLib = new LuaTable();
-		state.Globals.Set(new LuaString("string"), strLib);
+		state.Globals.Set(new LuaValue("string"), strLib);
 
-			strLib.Set(new LuaString("sub"), new LuaCallbackFunction(
+			strLib.Set(new LuaValue("sub"), new LuaCallbackFunction(
 			(ctx, args) =>
 			{
 				var s = args[0].ToString();
-				var start = (int)((LuaNumber)args[1]).Value;
-				var endIdx = args.Length > 2 ? (int)((LuaNumber)args[2]).Value : s.Length;
+				var start = (int)args[1].Number();
+				var endIdx = args.Length > 2 ? (int)args[2].Number() : s.Length;
 				// Lua is 1-indexed, and end index is inclusive.
 				start = Math.Max(1, start) - 1;
 				var count = Math.Min(endIdx, s.Length) - start;
-				return new LuaTuple(new LuaString(s.Substring(start, count)));
+				return [new LuaValue(s.Substring(start, count))];
 			}, "string.sub"));
 
-		strLib.Set(new LuaString("len"), new LuaCallbackFunction(
-			(ctx, args) => new LuaTuple(new LuaNumber(args[0].ToString().Length)),
+		strLib.Set(new LuaValue("len"), new LuaCallbackFunction(
+			(ctx, args) => [new LuaValue(args[0].ToString().Length)],
 			"string.len"));
 
-		strLib.Set(new LuaString("byte"), new LuaCallbackFunction(
+		strLib.Set(new LuaValue("byte"), new LuaCallbackFunction(
 			(ctx, args) =>
 			{
 				var s = args[0].ToString();
-				var pos = args.Length > 1 ? (int)((LuaNumber)args[1]).Value : 1;
-				return new LuaTuple(new LuaNumber(pos <= s.Length ? s[pos - 1] : 0));
+				var pos = args.Length > 1 ? (int)args[1].Number() : 1;
+				return [new LuaValue(pos <= s.Length ? s[pos - 1] : 0)];
 			}, "string.byte"));
 
-		strLib.Set(new LuaString("char"), new LuaCallbackFunction(
+		strLib.Set(new LuaValue("char"), new LuaCallbackFunction(
 			(ctx, args) =>
 			{
 				var chars = new char[args.Length];
 				for (int i = 0; i < args.Length; i++)
-					chars[i] = (char)(int)((LuaNumber)args[i]).Value;
-				return new LuaTuple(new LuaString(new string(chars)));
+					chars[i] = (char)(int)args[i].Number();
+				return [new LuaValue(new string(chars))];
 			}, "string.char"));
 	}
 
-	private static LuaTuple Execute(LuaState state, string code)
+	private static LuaValue[] Execute(LuaState state, string code)
 	{
 		return state.Execute(code);
 	}
 
-	private static async Task<LuaTuple> ExecuteAsync(LuaState state, string code)
+	private static async Task<LuaValue[]> ExecuteAsync(LuaState state, string code)
 	{
 		return await state.ExecuteAsync(code);
 	}
@@ -470,13 +477,13 @@ public class AdvancedIntegrationTests
 			return sum, data[1], data[#data]
 		");
 
-		Assert.Equal(3, result.Count);
+		Assert.Equal(3, result.Length);
 		// Sum of values.
-		Assert.Equal(879.0, Assert.IsType<LuaNumber>(result[0]).Value);
+		Assert.Equal(879.0, result[0].Number());
 		// Min.
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(1.0, result[1].Number());
 		// Max.
-		Assert.Equal(99.0, Assert.IsType<LuaNumber>(result[2]).Value);
+		Assert.Equal(99.0, result[2].Number());
 	}
 
 	[Fact]
@@ -529,7 +536,7 @@ public class AdvancedIntegrationTests
 			return #arr, arr[1], arr[#arr]
 		");
 
-		Assert.Equal(30.0, Assert.IsType<LuaNumber>(result[0]).Value);
+		Assert.Equal(30.0, result[0].Number());
 	}
 
 	[Fact]
@@ -577,9 +584,9 @@ public class AdvancedIntegrationTests
 			return #acc, acc[1], acc[#acc]
 		");
 
-		Assert.Equal(20.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(5.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(100.0, Assert.IsType<LuaNumber>(result[2]).Value);
+		Assert.Equal(20.0, result[0].Number());
+		Assert.Equal(5.0, result[1].Number());
+		Assert.Equal(100.0, result[2].Number());
 	}
 
 	[Fact]
@@ -633,12 +640,12 @@ public class AdvancedIntegrationTests
 			return dist['A'], dist['B'], dist['C'], dist['D'], dist['E'], dist['F']
 		");
 
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result[0]).Value);   // A→A
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[1]).Value);   // A→B (A→C→B = 2+1)
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result[2]).Value);   // A→C
-		Assert.Equal(8.0, Assert.IsType<LuaNumber>(result[3]).Value);   // A→D (A→C→B→D = 2+1+5)
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result[4]).Value);  // A→E (A→C→B→D→E = 2+1+5+2)
-		Assert.Equal(13.0, Assert.IsType<LuaNumber>(result[5]).Value);  // A→F
+		Assert.Equal(0.0, result[0].Number());   // A→A
+		Assert.Equal(3.0, result[1].Number());   // A→B (A→C→B = 2+1)
+		Assert.Equal(2.0, result[2].Number());   // A→C
+		Assert.Equal(8.0, result[3].Number());   // A→D (A→C→B→D = 2+1+5)
+		Assert.Equal(10.0, result[4].Number());  // A→E (A→C→B→D→E = 2+1+5+2)
+		Assert.Equal(13.0, result[5].Number());  // A→F
 	}
 
 	[Fact]
@@ -689,9 +696,9 @@ public class AdvancedIntegrationTests
 		");
 
 		// Optimal value = 32.
-		Assert.Equal(32, Assert.IsType<LuaNumber>(result[0]).Value);
+		Assert.Equal(32, result[0].Number());
 		// Number of selected items.
-		Assert.True(((LuaNumber)result[1]).Value > 0);
+		Assert.True(result[1].Number() > 0);
 	}
 
 	[Fact]
@@ -731,10 +738,10 @@ public class AdvancedIntegrationTests
 			return ok, fibIterative(20), fibRecursive(10), fibBinet(25)
 		");
 
-		Assert.Equal(15.0, Assert.IsType<LuaNumber>(result[0]).Value);  // all 15 matched
-		Assert.Equal(6765.0, Assert.IsType<LuaNumber>(result[1]).Value);  // F(20)
-		Assert.Equal(55.0, Assert.IsType<LuaNumber>(result[2]).Value);    // F(10)
-		Assert.Equal(75025.0, Assert.IsType<LuaNumber>(result[3]).Value); // F(25)
+		Assert.Equal(15.0, result[0].Number());  // all 15 matched
+		Assert.Equal(6765.0, result[1].Number());  // F(20)
+		Assert.Equal(55.0, result[2].Number());    // F(10)
+		Assert.Equal(75025.0, result[3].Number()); // F(25)
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -820,14 +827,14 @@ public class AdvancedIntegrationTests
 			       whiskers.color
 		");
 
-		Assert.Equal("Rex barks!", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Equal("Whiskers meows", Assert.IsType<LuaString>(result[1]).Value);
-		Assert.Equal("Thing makes a sound", Assert.IsType<LuaString>(result[2]).Value);
-		Assert.Equal("Rex fetches the ball", Assert.IsType<LuaString>(result[3]).Value);
-		Assert.Equal(20.0, Assert.IsType<LuaNumber>(result[4]).Value);
-		Assert.Equal(40.0, Assert.IsType<LuaNumber>(result[5]).Value);
-		Assert.Equal("German Shepherd", Assert.IsType<LuaString>(result[6]).Value);
-		Assert.Equal("Orange", Assert.IsType<LuaString>(result[7]).Value);
+		Assert.Equal("Rex barks!", result[0].Str());
+		Assert.Equal("Whiskers meows", result[1].Str());
+		Assert.Equal("Thing makes a sound", result[2].Str());
+		Assert.Equal("Rex fetches the ball", result[3].Str());
+		Assert.Equal(20.0, result[4].Number());
+		Assert.Equal(40.0, result[5].Number());
+		Assert.Equal("German Shepherd", result[6].Str());
+		Assert.Equal("Orange", result[7].Str());
 	}
 
 	[Fact]
@@ -904,18 +911,18 @@ public class AdvancedIntegrationTests
 			       a:normalized().x, a:normalized().y
 		");
 
-		Assert.Equal(4.0, Assert.IsType<LuaNumber>(result[0]).Value);   // sum.x
-		Assert.Equal(6.0, Assert.IsType<LuaNumber>(result[1]).Value);   // sum.y
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result[2]).Value);   // diff.x
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result[3]).Value);   // diff.y
-		Assert.Equal(9.0, Assert.IsType<LuaNumber>(result[4]).Value);   // scaled.x
-		Assert.Equal(12.0, Assert.IsType<LuaNumber>(result[5]).Value);  // scaled.y
-		Assert.Equal(-3.0, Assert.IsType<LuaNumber>(result[6]).Value);  // neg.x
-		Assert.Equal(-4.0, Assert.IsType<LuaNumber>(result[7]).Value);  // neg.y
-		Assert.Equal(11.0, Assert.IsType<LuaNumber>(result[8]).Value);  // dot = 3*1+4*2
-		Assert.Equal(5.0, Assert.IsType<LuaNumber>(result[9]).Value);   // magnitude
-		Assert.Equal(0.6, Assert.IsType<LuaNumber>(result[10]).Value);  // normalized.x = 3/5
-		Assert.Equal(0.8, Assert.IsType<LuaNumber>(result[11]).Value);  // normalized.y = 4/5
+		Assert.Equal(4.0, result[0].Number());   // sum.x
+		Assert.Equal(6.0, result[1].Number());   // sum.y
+		Assert.Equal(2.0, result[2].Number());   // diff.x
+		Assert.Equal(2.0, result[3].Number());   // diff.y
+		Assert.Equal(9.0, result[4].Number());   // scaled.x
+		Assert.Equal(12.0, result[5].Number());  // scaled.y
+		Assert.Equal(-3.0, result[6].Number());  // neg.x
+		Assert.Equal(-4.0, result[7].Number());  // neg.y
+		Assert.Equal(11.0, result[8].Number());  // dot = 3*1+4*2
+		Assert.Equal(5.0, result[9].Number());   // magnitude
+		Assert.Equal(0.6, result[10].Number());  // normalized.x = 3/5
+		Assert.Equal(0.8, result[11].Number());  // normalized.y = 4/5
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -954,12 +961,12 @@ public class AdvancedIntegrationTests
 			       v3[1], v3[10]
 		");
 
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result[0]).Value);   // evens start
-		Assert.Equal(18.0, Assert.IsType<LuaNumber>(result[1]).Value);  // evens 10th
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[2]).Value);   // odds start
-		Assert.Equal(19.0, Assert.IsType<LuaNumber>(result[3]).Value);  // odds 10th
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result[4]).Value);  // desc start
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[5]).Value);   // desc 10th
+		Assert.Equal(0.0, result[0].Number());   // evens start
+		Assert.Equal(18.0, result[1].Number());  // evens 10th
+		Assert.Equal(1.0, result[2].Number());   // odds start
+		Assert.Equal(19.0, result[3].Number());  // odds 10th
+		Assert.Equal(10.0, result[4].Number());  // desc start
+		Assert.Equal(1.0, result[5].Number());   // desc 10th
 	}
 
 	[Fact]
@@ -1013,12 +1020,12 @@ public class AdvancedIntegrationTests
 			return #evens, sumOfEvens, sumOfSquares, chainResult
 		");
 
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result[0]).Value);   // 10 evens
-		Assert.Equal(110.0, Assert.IsType<LuaNumber>(result[1]).Value);  // 2+4+...+20
+		Assert.Equal(10.0, result[0].Number());   // 10 evens
+		Assert.Equal(110.0, result[1].Number());  // 2+4+...+20
 		// Sum of squares 1..20 = n(n+1)(2n+1)/6 = 20*21*41/6 = 2870
-		Assert.Equal(2870.0, Assert.IsType<LuaNumber>(result[2]).Value);
+		Assert.Equal(2870.0, result[2].Number());
 		// Sum of squares of evens: 4+16+36+...+400 = 1540
-		Assert.Equal(1540.0, Assert.IsType<LuaNumber>(result[3]).Value);
+		Assert.Equal(1540.0, result[3].Number());
 	}
 
 	[Fact]
@@ -1057,10 +1064,10 @@ public class AdvancedIntegrationTests
 			return result1, result2, r3, r4
 		");
 
-		Assert.Equal(30.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(6.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(150.0, Assert.IsType<LuaNumber>(result[2]).Value);
-		Assert.Equal(100.0, Assert.IsType<LuaNumber>(result[3]).Value);
+		Assert.Equal(30.0, result[0].Number());
+		Assert.Equal(6.0, result[1].Number());
+		Assert.Equal(150.0, result[2].Number());
+		Assert.Equal(100.0, result[3].Number());
 	}
 
 	[Fact]
@@ -1108,9 +1115,9 @@ public class AdvancedIntegrationTests
 			return b1, b2, r == nil and 1 or 0
 		");
 
-		Assert.Equal(1050.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(700.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[2]).Value);  // withdrawal failed
+		Assert.Equal(1050.0, result[0].Number());
+		Assert.Equal(700.0, result[1].Number());
+		Assert.Equal(1.0, result[2].Number());  // withdrawal failed
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -1176,12 +1183,12 @@ public class AdvancedIntegrationTests
 			       copied.metadata.tags[1]
 		");
 
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal("test", Assert.IsType<LuaString>(result[2]).Value);
-		Assert.Equal(999.0, Assert.IsType<LuaNumber>(result[3]).Value);
-		Assert.Equal(9999.0, Assert.IsType<LuaNumber>(result[4]).Value);
-		Assert.Equal("changed", Assert.IsType<LuaString>(result[5]).Value);
+		Assert.Equal(10.0, result[0].Number());
+		Assert.Equal(3.0, result[1].Number());
+		Assert.Equal("test", result[2].Str());
+		Assert.Equal(999.0, result[3].Number());
+		Assert.Equal(9999.0, result[4].Number());
+		Assert.Equal("changed", result[5].Str());
 	}
 
 	[Fact]
@@ -1218,9 +1225,9 @@ public class AdvancedIntegrationTests
 			return count, sum, #keyList
 		");
 
-		Assert.Equal(4.0, Assert.IsType<LuaNumber>(result[0]).Value);  // 4 non-nil values
-		Assert.Equal(12.0, Assert.IsType<LuaNumber>(result[1]).Value); // 1+2+4+5
-		Assert.Equal(4.0, Assert.IsType<LuaNumber>(result[2]).Value);  // 4 keys
+		Assert.Equal(4.0, result[0].Number());  // 4 non-nil values
+		Assert.Equal(12.0, result[1].Number()); // 1+2+4+5
+		Assert.Equal(4.0, result[2].Number());  // 4 keys
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -1286,15 +1293,15 @@ public class AdvancedIntegrationTests
 			       firstPrimes[1], firstPrimes[5], firstPrimes[10]
 		");
 
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(20.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(30.0, Assert.IsType<LuaNumber>(result[2]).Value);
-		Assert.Equal(40.0, Assert.IsType<LuaNumber>(result[3]).Value);
-		Assert.Equal(50.0, Assert.IsType<LuaNumber>(result[4]).Value);
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[5]).Value);  // 6th is nil
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result[6]).Value);   // 1st prime
-		Assert.Equal(11.0, Assert.IsType<LuaNumber>(result[7]).Value);  // 5th prime
-		Assert.Equal(29.0, Assert.IsType<LuaNumber>(result[8]).Value);  // 10th prime
+		Assert.Equal(10.0, result[0].Number());
+		Assert.Equal(20.0, result[1].Number());
+		Assert.Equal(30.0, result[2].Number());
+		Assert.Equal(40.0, result[3].Number());
+		Assert.Equal(50.0, result[4].Number());
+		Assert.Equal(1.0, result[5].Number());  // 6th is nil
+		Assert.Equal(2.0, result[6].Number());   // 1st prime
+		Assert.Equal(11.0, result[7].Number());  // 5th prime
+		Assert.Equal(29.0, result[8].Number());  // 10th prime
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -1349,13 +1356,13 @@ public class AdvancedIntegrationTests
 			       errors[5] ~= nil and 1 or 0   -- error on negative
 		");
 
-		Assert.Equal(6.0, Assert.IsType<LuaNumber>(result[0]).Value);   // 6 successes
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[1]).Value);   // 3 errors
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result[2]).Value);  // 100/10
-		Assert.Equal(20.0, Assert.IsType<LuaNumber>(result[3]).Value);  // 100/5
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[4]).Value);   // error on zero
-		Assert.Equal(50.0, Assert.IsType<LuaNumber>(result[5]).Value);  // 100/2
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[6]).Value);   // error on negative
+		Assert.Equal(6.0, result[0].Number());   // 6 successes
+		Assert.Equal(3.0, result[1].Number());   // 3 errors
+		Assert.Equal(10.0, result[2].Number());  // 100/10
+		Assert.Equal(20.0, result[3].Number());  // 100/5
+		Assert.Equal(1.0, result[4].Number());   // error on zero
+		Assert.Equal(50.0, result[5].Number());  // 100/2
+		Assert.Equal(1.0, result[6].Number());   // error on negative
 	}
 
 	[Fact]
@@ -1411,8 +1418,8 @@ public class AdvancedIntegrationTests
 			       resources[3].ok and 1 or 0
 		");
 
-		Assert.True(((LuaNumber)result[0]).Value >= 5, "cleanupLog should have entries");
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[1]).Value);  // res1 OK
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result[2]).Value);  // res3 failed
+		Assert.True(result[0].Number() >= 5, "cleanupLog should have entries");
+		Assert.Equal(1.0, result[1].Number());  // res1 OK
+		Assert.Equal(0.0, result[2].Number());  // res3 failed
 	}
 }

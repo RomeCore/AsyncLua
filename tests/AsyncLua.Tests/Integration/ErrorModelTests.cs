@@ -12,9 +12,9 @@ public class ErrorModelTests
 {
 	private static LuaState CreateState() => new LuaState().LoadDefaultLibraries();
 
-	private static string Text(LuaValue value) => Assert.IsType<LuaString>(value).Value;
+	private static string Text(LuaValue value) => value.Str();
 
-	private static bool Flag(LuaValue value) => Assert.IsType<LuaBoolean>(value).Value;
+	private static bool Flag(LuaValue value) => value.Bool();
 
 	// ── pcall hands back the value ──────────────────────────────────
 
@@ -29,7 +29,7 @@ public class ErrorModelTests
 
 		Assert.False(Flag(result[0]));
 		Assert.Equal("table", Text(result[1]));
-		Assert.Equal(7, (int)Assert.IsType<LuaNumber>(result[2]).Value);
+		Assert.Equal(7, (int)result[2].Number());
 	}
 
 	[Fact]
@@ -56,7 +56,7 @@ public class ErrorModelTests
 
 		Assert.False(Flag(result[0]));
 		Assert.Equal("number", Text(result[1]));
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result[2]).Value);
+		Assert.Equal(42.0, result[2].Number());
 	}
 
 	[Fact]
@@ -69,8 +69,8 @@ public class ErrorModelTests
 			""");
 
 		Assert.True(Flag(result[0]));
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result[2]).Value);
+		Assert.Equal(1.0, result[1].Number());
+		Assert.Equal(2.0, result[2].Number());
 	}
 
 	// ── error level ─────────────────────────────────────────────────
@@ -111,7 +111,7 @@ public class ErrorModelTests
 			""");
 
 		Assert.Equal("table", Text(result[0]));
-		Assert.Equal(1, (int)Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(1, (int)result[1].Number());
 	}
 
 	// ── assert raises its message as-is ─────────────────────────────
@@ -127,7 +127,7 @@ public class ErrorModelTests
 
 		Assert.False(Flag(result[0]));
 		Assert.Equal("table", Text(result[1]));
-		Assert.Equal(3, (int)Assert.IsType<LuaNumber>(result[2]).Value);
+		Assert.Equal(3, (int)result[2].Number());
 	}
 
 	[Fact]
@@ -169,7 +169,7 @@ public class ErrorModelTests
 			""");
 
 		Assert.False(Flag(result[0]));
-		Assert.Equal(9, (int)Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(9, (int)result[1].Number());
 	}
 
 	[Fact]
@@ -199,7 +199,7 @@ public class ErrorModelTests
 			""");
 
 		Assert.Equal("table", Text(result[0]));
-		Assert.Equal(11, (int)Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(11, (int)result[1].Number());
 	}
 
 	[Fact]
@@ -231,7 +231,7 @@ public class ErrorModelTests
 			""");
 
 		Assert.Equal("number", Text(result[0]));
-		Assert.Equal(5.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(5.0, result[1].Number());
 	}
 
 	[Fact]
@@ -247,7 +247,7 @@ public class ErrorModelTests
 			""");
 
 		Assert.Equal("table", Text(result[0]));
-		Assert.Equal(12, (int)Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(12, (int)result[1].Number());
 	}
 
 	// ── a .NET exception is a runtime error ─────────────────────────

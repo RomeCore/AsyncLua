@@ -1,9 +1,9 @@
 namespace AsyncLua
 {
 	/// <summary>
-	/// Enumerates the fundamental Lua types.
+	/// Enumerates the fundamental Lua types and the AsyncLua extensions.
 	/// </summary>
-	public enum LuaType
+	public enum LuaType : byte
 	{
 		/// <summary>Represents the <c>nil</c> type.</summary>
 		Nil,
@@ -20,9 +20,6 @@ namespace AsyncLua
 		/// <summary>Represents the <c>table</c> type.</summary>
 		Table,
 
-		/// <summary>Represents the <c>tuple</c> type.</summary>
-		Tuple,
-
 		/// <summary>Represents the <c>function</c> type (both C# callbacks and Lua closures).</summary>
 		Function,
 
@@ -32,7 +29,12 @@ namespace AsyncLua
 		/// <summary>Represents the <c>thread</c> (coroutine) type.</summary>
 		Thread,
 
-		/// <summary>Represents the <c>task</c> (AsyncLua extension) type.</summary>
+		/// <summary>Represents an awaitable .NET task (AsyncLua extension).</summary>
 		Task,
+
+		/// <summary>
+		/// Represents a pending task that the host completes explicitly, as produced by <c>task.create()</c>.
+		/// </summary>
+		TaskSource,
 	}
 }

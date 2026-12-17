@@ -161,24 +161,28 @@ namespace AsyncLua.Values
 				return true;
 			}
 
-			var valueType = value.GetType();
-			if (targetType == valueType) { cost = 1; return true; }
-			if (targetType != typeof(object) && targetType.IsAssignableFrom(valueType)) { cost = 2; return true; }
+			if (targetType == typeof(LuaValue)) { cost = 1; return true; }
+			if (value.TryGetObject(out var payload))
+			{
+				var payloadType = payload.GetType();
+				if (targetType == payloadType) { cost = 1; return true; }
+				if (targetType != typeof(object) && targetType.IsAssignableFrom(payloadType)) { cost = 2; return true; }
+			}
 
-			if (value is LuaNil)
+			if (value.IsNil)
 			{
 				cost = !targetType.IsValueType || Nullable.GetUnderlyingType(targetType) != null ? 1 : 100;
 				return cost < 50;
 			}
 
-			if (value is LuaBoolean)
+			if (value.Type == LuaType.Boolean)
 			{
 				if (targetType == typeof(bool) || targetType == typeof(object)) { cost = 1; return true; }
 				if (targetType == typeof(string)) { cost = 5; return true; }
 				return false;
 			}
 
-			if (value is LuaNumber)
+			if (value.Type == LuaType.Number)
 			{
 				if (PointNumberTypes.Contains(targetType)) { cost = 1; return true; }
 				if (IntegerNumberTypes.Contains(targetType)) { cost = 2; return true; }
@@ -187,7 +191,7 @@ namespace AsyncLua.Values
 				return false;
 			}
 
-			if (value is LuaString)
+			if (value.Type == LuaType.String)
 			{
 				if (targetType == typeof(string) || targetType == typeof(object)) { cost = 1; return true; }
 				if (targetType.IsEnum) { cost = 3; return true; }
@@ -196,7 +200,7 @@ namespace AsyncLua.Values
 				return false;
 			}
 
-			if (value is LuaUserData ud)
+			if (value.TryGetUserData(out var ud))
 			{
 				var actualType = ud.Target.GetType();
 				if (targetType.IsAssignableFrom(actualType)) { cost = 1; return true; }
@@ -204,7 +208,7 @@ namespace AsyncLua.Values
 				return false;
 			}
 
-			if (value is LuaTable)
+			if (value.Type == LuaType.Table)
 			{
 				if (targetType == typeof(object) || targetType.IsArray) { cost = 3; return true; }
 				if (targetType == typeof(LuaTable)) { cost = 1; return true; }
@@ -212,7 +216,7 @@ namespace AsyncLua.Values
 				return false;
 			}
 
-			if (value is LuaFunction)
+			if (value.Type == LuaType.Function)
 			{
 				if (targetType == typeof(object) || targetType == typeof(LuaFunction)) { cost = 1; return true; }
 				if (typeof(Delegate).IsAssignableFrom(targetType)) { cost = 5; return true; }

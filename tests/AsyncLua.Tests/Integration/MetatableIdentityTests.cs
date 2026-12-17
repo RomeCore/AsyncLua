@@ -12,9 +12,9 @@ public class MetatableIdentityTests
 
 	private static LuaValue Run(string code) => CreateState().Execute(code)[0];
 
-	private static bool Flag(string code) => Assert.IsType<LuaBoolean>(Run(code)).Value;
+	private static bool Flag(string code) => Run(code).Bool();
 
-	private static string Text(string code) => Assert.IsType<LuaString>(Run(code)).Value;
+	private static string Text(string code) => Run(code).Str();
 
 	[Fact]
 	public void GetMetatable_ReturnsTheVeryTableThatWasSet()
@@ -37,17 +37,17 @@ public class MetatableIdentityTests
 	[Fact]
 	public void MetamethodAddedAfterSetMetatable_TakesEffect()
 	{
-		Assert.Equal(7.0, Assert.IsType<LuaNumber>(Run(
+		Assert.Equal(7.0, Run(
 			"local mt = {} " +
 			"local t = setmetatable({}, mt) " +
 			"mt.__index = function() return 7 end " +
-			"return t.anything")).Value);
+			"return t.anything").Number());
 	}
 
 	[Fact]
 	public void MetamethodRemovedAfterSetMetatable_StopsWorking()
 	{
-		Assert.Same(LuaNil.Instance, Run(
+		Assert.Equal(LuaValue.Nil, Run(
 			"local mt = { __index = function() return 7 end } " +
 			"local t = setmetatable({}, mt) " +
 			"mt.__index = nil " +
@@ -64,8 +64,8 @@ public class MetatableIdentityTests
 			"local ok = pcall(setmetatable, t, {}) " +
 			"return getmetatable(t), ok");
 
-		Assert.Equal("locked", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.False(Assert.IsType<LuaBoolean>(result[1]).Value);
+		Assert.Equal("locked", result[0].Str());
+		Assert.False(result[1].Bool());
 	}
 
 	[Fact]

@@ -505,11 +505,11 @@ namespace AsyncLua.Libraries
 				int init = GetOneCapture(ms, i, s, e, out int capInit);
 				if (init == CAP_POSITION)
 				{
-					result.Add(new LuaNumber(capInit - ms.SourceStart + 1));
+					result.Add(new LuaValue(capInit - ms.SourceStart + 1));
 				}
 				else
 				{
-					result.Add(new LuaString(ms.Source.Substring(capInit, init)));
+					result.Add(new LuaValue(ms.Source.Substring(capInit, init)));
 				}
 			}
 			return result;
@@ -569,21 +569,21 @@ namespace AsyncLua.Libraries
 		/// <returns>
 		/// The 1-based start and the end-exclusive end, then one value per capture; <c>nil</c> when nothing matched.
 		/// </returns>
-		public static LuaTuple Find(string source, string pattern, int init, bool plain)
+		public static LuaValue[] Find(string source, string pattern, int init, bool plain)
 		{
 			int startPos = NormaliseIndex(init, source.Length) - 1; // convert to 0-based
 			if (!TrySearch(source, pattern, startPos, plain, out int s, out int e, out var ms))
-				return new LuaTuple(LuaNil.Instance);
+				return [LuaValue.Nil];
 
 			var result = new List<LuaValue>
 			{
-				new LuaNumber(s + 1),
-				new LuaNumber(e)
+				new LuaValue(s + 1),
+				new LuaValue(e)
 			};
 			// Only add captures if pattern has explicit captures
 			if (ms is not null && ms.Level > 0)
 				result.AddRange(PushCaptures(ms, s, e));
-			return new LuaTuple(result.ToArray());
+			return result.ToArray();
 		}
 
 		// ── Search core ─────────────────────────────────────────────
@@ -659,20 +659,20 @@ namespace AsyncLua.Libraries
 		/// <param name="pattern">The Lua pattern to match.</param>
 		/// <param name="init">The 1-based index to start searching from; a negative index counts from the end.</param>
 		/// <returns>The captures, or the matched text, or <c>nil</c> when nothing matched.</returns>
-		public static LuaTuple Match(string source, string pattern, int init)
+		public static LuaValue[] Match(string source, string pattern, int init)
 		{
 			int startPos = NormaliseIndex(init, source.Length) - 1; // 0-based
 			if (!TrySearch(source, pattern, startPos, false, out int s, out int e, out var ms))
-				return new LuaTuple(LuaNil.Instance);
+				return [LuaValue.Nil];
 
 			// TrySearch short-circuits a pattern without specials to a literal search, which keeps no capture state.
 			if (ms is null)
-				return new LuaTuple(new LuaString(source.Substring(s, e - s)));
+				return [new LuaValue(source.Substring(s, e - s))];
 
 			var captures = PushCaptures(ms, s, e);
 			if (captures.Count == 0)
-				return new LuaTuple(new LuaString(source.Substring(s, e - s)));
-			return new LuaTuple(captures.ToArray());
+				return [new LuaValue(source.Substring(s, e - s))];
+			return captures.ToArray();
 		}
 
 		// ── Host-facing match enumeration ───────────────────────
@@ -729,7 +729,7 @@ namespace AsyncLua.Libraries
 			return new LuaCallbackFunction((ctx, args) =>
 			{
 				if (currentPos > sourceEnd)
-					return new LuaTuple();
+					return [];
 
 				for (int src = currentPos; src <= sourceEnd; src++)
 				{
@@ -742,12 +742,12 @@ namespace AsyncLua.Libraries
 						lastMatch = e.Value;
 						var captures = PushCaptures(ms, src, e.Value);
 						if (captures.Count == 0)
-							return new LuaTuple(new LuaString(source.Substring(src, e.Value - src)));
-						return new LuaTuple(captures.ToArray());
+							return [new LuaValue(source.Substring(src, e.Value - src))];
+						return captures.ToArray();
 					}
 				}
 				currentPos = sourceEnd + 1; // no more matches
-				return new LuaTuple();
+				return [];
 			}, "gmatch iterator");
 		}
 
@@ -762,7 +762,7 @@ namespace AsyncLua.Libraries
 		/// <param name="maxReplacements">The maximum number of replacements to make.</param>
 		/// <param name="context">The calling context, needed only when <paramref name="repl"/> is a function.</param>
 		/// <returns>The rewritten string and the number of replacements made.</returns>
-		public static LuaTuple GSub(string source, string pattern, LuaValue repl, int maxReplacements, LuaCallingContext? context = null)
+		public static LuaValue[] GSub(string source, string pattern, LuaValue repl, int maxReplacements, LuaCallingContext? context = null)
 		{
 			int sourceLen = source.Length;
 			int patternLen = pattern.Length;
@@ -818,64 +818,62 @@ namespace AsyncLua.Libraries
 
 			if (!anyChange)
 			{
-				return new LuaTuple(new LuaString(source), new LuaNumber(n));
+				return [new LuaValue(source), new LuaValue(n)];
 			}
 
 			if (src < ms.SourceEnd)
 				result.Append(source.Substring(src));
 
-			return new LuaTuple(new LuaString(result.ToString()), new LuaNumber(n));
+			return [new LuaValue(result.ToString()), new LuaValue(n)];
 		}
 
 		private static void AddValue(MatchState ms, StringBuilder buffer, int s, int e, LuaValue repl, ref bool changed, LuaCallingContext? context = null)
 		{
-			switch (repl)
+			if (repl.TryGetFunction(out var func))
 			{
-				case LuaFunction func:
+				var captures = PushCaptures(ms, s, e);
+				var result = func.Invoke(context!, captures.ToArray());
+				var first = result.Length > 0 ? result[0] : LuaValue.Nil;
+				if (first.IsNil || (first.TryGetBoolean(out var b) && !b))
 				{
-					var captures = PushCaptures(ms, s, e);
-					var result = func.Invoke(context!, captures.ToArray());
-					if (result.First is LuaNil || (result.First is LuaBoolean b && !b.Value))
-					{
-						// keep original
-						return;
-					}
-					buffer.Append(result.First?.ToString() ?? "");
-					changed = true;
-					break;
+					// keep original
+					return;
 				}
-				case LuaTable table:
-				{
-					var captures = PushCaptures(ms, s, e);
-					LuaValue firstCapture = captures.Count > 0 ? captures[0] : LuaNil.Instance;
-					LuaValue val = table.Get(firstCapture);
-					if (val is LuaNil || (val is LuaBoolean bv && !bv.Value))
-					{
-						return; // keep original
-					}
-					buffer.Append(val.ToString());
-					changed = true;
-					break;
-				}
-				case LuaString str:
-				{
-					AddS(ms, buffer, s, e, str.Value);
-					changed = true;
-					break;
-				}
-				case LuaNumber num:
-				{
-					AddS(ms, buffer, s, e, num.Value.ToString(CultureInfo.InvariantCulture));
-					changed = true;
-					break;
-				}
-				default:
-				{
-					AddS(ms, buffer, s, e, repl?.ToString() ?? "");
-					changed = true;
-					break;
-				}
+				buffer.Append(first.ToString());
+				changed = true;
+				return;
 			}
+
+			if (repl.TryGetTable(out var table))
+			{
+				var captures = PushCaptures(ms, s, e);
+				LuaValue firstCapture = captures.Count > 0 ? captures[0] : LuaValue.Nil;
+				LuaValue val = table.Get(firstCapture);
+				if (val.IsNil || (val.TryGetBoolean(out var bv) && !bv))
+				{
+					return; // keep original
+				}
+				buffer.Append(val.ToString());
+				changed = true;
+				return;
+			}
+
+			if (repl.TryGetString(out var str))
+			{
+				AddS(ms, buffer, s, e, str);
+				changed = true;
+				return;
+			}
+
+			if (repl.TryGetNumber(out var num))
+			{
+				AddS(ms, buffer, s, e, num.ToString(CultureInfo.InvariantCulture));
+				changed = true;
+				return;
+			}
+
+			AddS(ms, buffer, s, e, repl.ToString() ?? "");
+			changed = true;
 		}
 
 		private static void AddS(MatchState ms, StringBuilder buffer, int s, int e, string news)

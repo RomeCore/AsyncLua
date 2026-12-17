@@ -30,10 +30,10 @@ public class ComparisonInterpreterTests
 		{
 			new Instruction(OpCode.EQ, a: 0, b: 0, c: 1, flags: OpFlags.KB | OpFlags.KC),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaNumber(42), new LuaNumber(42) });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue(42), new LuaValue(42) });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(LuaBoolean.True, result.First);
+		Assert.Equal(LuaValue.True, result.FirstValue());
 	}
 
 	[Fact]
@@ -44,10 +44,10 @@ public class ComparisonInterpreterTests
 		{
 			new Instruction(OpCode.EQ, a: 0, b: 0, c: 1, flags: OpFlags.KB | OpFlags.KC),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaNumber(42), new LuaNumber(99) });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue(42), new LuaValue(99) });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(LuaBoolean.False, result.First);
+		Assert.Equal(LuaValue.False, result.FirstValue());
 	}
 
 	[Fact]
@@ -58,10 +58,10 @@ public class ComparisonInterpreterTests
 		{
 			new Instruction(OpCode.EQ, a: 0, b: 0, c: 1, flags: OpFlags.KB | OpFlags.KC),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaString("hello"), new LuaString("hello") });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue("hello"), new LuaValue("hello") });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(LuaBoolean.True, result.First);
+		Assert.Equal(LuaValue.True, result.FirstValue());
 	}
 
 	[Fact]
@@ -72,10 +72,10 @@ public class ComparisonInterpreterTests
 		{
 			new Instruction(OpCode.EQ, a: 0, b: 0, c: 1, flags: OpFlags.KB | OpFlags.KC),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaString("hello"), new LuaString("world") });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue("hello"), new LuaValue("world") });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(LuaBoolean.False, result.First);
+		Assert.Equal(LuaValue.False, result.FirstValue());
 	}
 
 	[Fact]
@@ -86,10 +86,10 @@ public class ComparisonInterpreterTests
 		{
 			new Instruction(OpCode.EQ, a: 0, b: 0, c: 1, flags: OpFlags.KB | OpFlags.KC),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaNumber(42), new LuaString("42") });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue(42), new LuaValue("42") });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(LuaBoolean.False, result.First);
+		Assert.Equal(LuaValue.False, result.FirstValue());
 	}
 
 	[Fact]
@@ -103,7 +103,7 @@ public class ComparisonInterpreterTests
 		}, maxRegSize: 3);
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(LuaBoolean.True, result.First);
+		Assert.Equal(LuaValue.True, result.FirstValue());
 	}
 
 	[Fact]
@@ -114,10 +114,10 @@ public class ComparisonInterpreterTests
 		{
 			new Instruction(OpCode.EQ, a: 0, b: 0, c: 1, flags: OpFlags.KB | OpFlags.KC),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { LuaBoolean.True, LuaBoolean.True });
+		}, maxRegSize: 1, constants: new LuaValue[] { LuaValue.True, LuaValue.True });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(LuaBoolean.True, result.First);
+		Assert.Equal(LuaValue.True, result.FirstValue());
 	}
 
 	// ── Less-than ─────────────────────────────────────────────────────
@@ -130,10 +130,10 @@ public class ComparisonInterpreterTests
 		{
 			new Instruction(OpCode.LT, a: 0, b: 0, c: 1, flags: OpFlags.KB | OpFlags.KC),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaNumber(10), new LuaNumber(42) });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue(10), new LuaValue(42) });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(LuaBoolean.True, result.First);
+		Assert.Equal(LuaValue.True, result.FirstValue());
 	}
 
 	[Fact]
@@ -144,10 +144,10 @@ public class ComparisonInterpreterTests
 		{
 			new Instruction(OpCode.LT, a: 0, b: 0, c: 1, flags: OpFlags.KB | OpFlags.KC),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaNumber(99), new LuaNumber(42) });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue(99), new LuaValue(42) });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(LuaBoolean.False, result.First);
+		Assert.Equal(LuaValue.False, result.FirstValue());
 	}
 
 	[Fact]
@@ -158,10 +158,10 @@ public class ComparisonInterpreterTests
 		{
 			new Instruction(OpCode.LT, a: 0, b: 0, c: 1, flags: OpFlags.KB | OpFlags.KC),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaNumber(42), new LuaNumber(42) });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue(42), new LuaValue(42) });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(LuaBoolean.False, result.First);
+		Assert.Equal(LuaValue.False, result.FirstValue());
 	}
 
 	[Fact]
@@ -172,10 +172,10 @@ public class ComparisonInterpreterTests
 		{
 			new Instruction(OpCode.LT, a: 0, b: 0, c: 1, flags: OpFlags.KB | OpFlags.KC),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaString("abc"), new LuaString("abd") });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue("abc"), new LuaValue("abd") });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(LuaBoolean.True, result.First);
+		Assert.Equal(LuaValue.True, result.FirstValue());
 	}
 
 	[Fact]
@@ -186,10 +186,10 @@ public class ComparisonInterpreterTests
 		{
 			new Instruction(OpCode.LT, a: 0, b: 0, c: 1, flags: OpFlags.KB | OpFlags.KC),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaString("abc"), new LuaString("abc") });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue("abc"), new LuaValue("abc") });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(LuaBoolean.False, result.First);
+		Assert.Equal(LuaValue.False, result.FirstValue());
 	}
 
 	[Fact]
@@ -200,7 +200,7 @@ public class ComparisonInterpreterTests
 		{
 			new Instruction(OpCode.LT, a: 0, b: 0, c: 1, flags: OpFlags.KB | OpFlags.KC),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaNumber(10), new LuaString("hello") });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue(10), new LuaValue("hello") });
 
 		Assert.Throws<LuaRuntimeException>(() => AsyncLuaInterpreter.Call(proto, Context()));
 	}
@@ -215,10 +215,10 @@ public class ComparisonInterpreterTests
 		{
 			new Instruction(OpCode.LE, a: 0, b: 0, c: 1, flags: OpFlags.KB | OpFlags.KC),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaNumber(10), new LuaNumber(42) });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue(10), new LuaValue(42) });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(LuaBoolean.True, result.First);
+		Assert.Equal(LuaValue.True, result.FirstValue());
 	}
 
 	[Fact]
@@ -229,10 +229,10 @@ public class ComparisonInterpreterTests
 		{
 			new Instruction(OpCode.LE, a: 0, b: 0, c: 1, flags: OpFlags.KB | OpFlags.KC),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaNumber(42), new LuaNumber(42) });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue(42), new LuaValue(42) });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(LuaBoolean.True, result.First);
+		Assert.Equal(LuaValue.True, result.FirstValue());
 	}
 
 	[Fact]
@@ -243,10 +243,10 @@ public class ComparisonInterpreterTests
 		{
 			new Instruction(OpCode.LE, a: 0, b: 0, c: 1, flags: OpFlags.KB | OpFlags.KC),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaNumber(99), new LuaNumber(42) });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue(99), new LuaValue(42) });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(LuaBoolean.False, result.First);
+		Assert.Equal(LuaValue.False, result.FirstValue());
 	}
 
 	[Fact]
@@ -257,10 +257,10 @@ public class ComparisonInterpreterTests
 		{
 			new Instruction(OpCode.LE, a: 0, b: 0, c: 1, flags: OpFlags.KB | OpFlags.KC),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaString("abc"), new LuaString("abc") });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue("abc"), new LuaValue("abc") });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(LuaBoolean.True, result.First);
+		Assert.Equal(LuaValue.True, result.FirstValue());
 	}
 
 	[Fact]
@@ -271,7 +271,7 @@ public class ComparisonInterpreterTests
 		{
 			new Instruction(OpCode.LE, a: 0, b: 0, c: 1, flags: OpFlags.KB | OpFlags.KC),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaNumber(10), new LuaString("hello") });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue(10), new LuaValue("hello") });
 
 		Assert.Throws<LuaRuntimeException>(() => AsyncLuaInterpreter.Call(proto, Context()));
 	}
@@ -285,9 +285,9 @@ public class ComparisonInterpreterTests
 		{
 			new Instruction(OpCode.EQ, a: 0, b: 0, c: 1, flags: OpFlags.KB | OpFlags.KC),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaNumber(1), new LuaNumber(2) });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue(1), new LuaValue(2) });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.IsType<LuaBoolean>(result.First);
+		result.FirstValue().Bool();
 	}
 }

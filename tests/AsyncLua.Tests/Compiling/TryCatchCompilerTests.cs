@@ -7,7 +7,7 @@ namespace AsyncLua.Tests.Compiling;
 
 public class TryCatchCompilerTests
 {
-	private static LuaTuple CompileAndExecute(string code, LuaCallingContext? context = null)
+	private static LuaValue[] CompileAndExecute(string code, LuaCallingContext? context = null)
 	{
 		var parser = new AsyncLuaParser();
 		var block = parser.Parse(code);
@@ -30,7 +30,7 @@ public class TryCatchCompilerTests
             end
             return result
         ");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -45,7 +45,7 @@ public class TryCatchCompilerTests
             end
             return result
         ");
-		Assert.Equal(99.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(99.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -59,7 +59,7 @@ public class TryCatchCompilerTests
             end
             return result
         ");
-		Assert.Equal("test error", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("test error", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -73,7 +73,7 @@ public class TryCatchCompilerTests
             end
             return result
         ");
-		Assert.Equal("try", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("try", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -114,7 +114,7 @@ public class TryCatchCompilerTests
             end
             return result
         ");
-		Assert.Equal("inner: inner + after", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("inner: inner + after", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -132,7 +132,7 @@ public class TryCatchCompilerTests
             end
             return result
         ");
-		Assert.Equal("caught: from inner catch: first", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("caught: from inner catch: first", result.FirstValue().Str());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -150,7 +150,7 @@ public class TryCatchCompilerTests
             end
             return result
         ");
-		Assert.Equal("my error", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("my error", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -165,7 +165,7 @@ public class TryCatchCompilerTests
             end
             return result
         ");
-		Assert.Equal("error #42", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("error #42", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -195,7 +195,7 @@ public class TryCatchCompilerTests
             end
             return result
         ");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -222,7 +222,7 @@ public class TryCatchCompilerTests
 		// i=1: sum=1
 		// i=2: error, sum=0
 		// i=3: sum=3
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(3.0, result.FirstValue().Number());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -247,8 +247,8 @@ public class TryCatchCompilerTests
 
             return result1, result2
         ");
-		Assert.Equal(2, result.Count);
-		Assert.Equal("first", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Equal("second", Assert.IsType<LuaString>(result[1]).Value);
+		Assert.Equal(2, result.Length);
+		Assert.Equal("first", result[0].Str());
+		Assert.Equal("second", result[1].Str());
 	}
 }

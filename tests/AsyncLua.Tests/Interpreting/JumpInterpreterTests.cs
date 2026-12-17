@@ -33,10 +33,10 @@ public class JumpInterpreterTests
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None), // skipped
             new Instruction(OpCode.MOVE, a: 0, b: 0, c: 0, flags: OpFlags.KB),     // R[0] = 42
             new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaNumber(42), new LuaNumber(99) });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue(42), new LuaValue(99) });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -51,10 +51,10 @@ public class JumpInterpreterTests
 			new Instruction(OpCode.JMP, a: 0, b: 1, c: 0, flags: OpFlags.SignedBX),
 			new Instruction(OpCode.MOVE, a: 0, b: 0, c: 0, flags: OpFlags.KB),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaNumber(42) });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue(42) });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	// ── JMPIF (conditional) ───────────────────────────────────────────
@@ -77,10 +77,10 @@ public class JumpInterpreterTests
             new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),   // [3] (skipped)
             new Instruction(OpCode.MOVE, a: 0, b: 0, c: 0, flags: OpFlags.KB),      // [4] R[0] = 42
             new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),   // [5]
-        }, maxRegSize: 2, constants: new LuaValue[] { new LuaNumber(42), new LuaNumber(99) });
+        }, maxRegSize: 2, constants: new LuaValue[] { new LuaValue(42), new LuaValue(99) });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -95,10 +95,10 @@ public class JumpInterpreterTests
 			new Instruction(OpCode.JMPIF, a: 1, b: 3, c: 0, flags: OpFlags.SignedBX), // R[1] is nil → falsy
             new Instruction(OpCode.MOVE, a: 0, b: 0, c: 0, flags: OpFlags.KB),       // R[0] = 42
             new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 2, constants: new LuaValue[] { new LuaNumber(42) });
+		}, maxRegSize: 2, constants: new LuaValue[] { new LuaValue(42) });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -111,10 +111,10 @@ public class JumpInterpreterTests
             new Instruction(OpCode.JMPIF, a: 1, b: 3, c: 0, flags: OpFlags.SignedBX), // R[1] falsy → fall through
             new Instruction(OpCode.MOVE, a: 0, b: 1, c: 0, flags: OpFlags.KB),      // R[0] = 42
             new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 2, constants: new LuaValue[] { LuaBoolean.False, new LuaNumber(42) });
+		}, maxRegSize: 2, constants: new LuaValue[] { LuaValue.False, new LuaValue(42) });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -129,10 +129,10 @@ public class JumpInterpreterTests
             new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),   // [3] (skipped)
             new Instruction(OpCode.MOVE, a: 0, b: 0, c: 0, flags: OpFlags.KB),      // [4] R[0] = 0 (truthy value)
             new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),   // [5]
-        }, maxRegSize: 2, constants: new LuaValue[] { new LuaNumber(0), new LuaNumber(99) });
+        }, maxRegSize: 2, constants: new LuaValue[] { new LuaValue(0), new LuaValue(99) });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(0.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -147,10 +147,10 @@ public class JumpInterpreterTests
             new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),   // skipped
             new Instruction(OpCode.MOVE, a: 0, b: 2, c: 0, flags: OpFlags.KB),      // R[0] = "yes"
             new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 2, constants: new LuaValue[] { new LuaString(""), new LuaString("nope"), new LuaString("yes") });
+		}, maxRegSize: 2, constants: new LuaValue[] { new LuaValue(""), new LuaValue("nope"), new LuaValue("yes") });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal("yes", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("yes", result.FirstValue().Str());
 	}
 
 	// ── Combined: if-then-else pattern ────────────────────────────────
@@ -175,10 +175,10 @@ public class JumpInterpreterTests
             new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),   // [3]
             new Instruction(OpCode.MOVE, a: 0, b: 1, c: 0, flags: OpFlags.KB),      // [4] R[0] = 42 (then)
             new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),   // [5]
-        }, maxRegSize: 2, constants: new LuaValue[] { LuaBoolean.True, new LuaNumber(42), new LuaNumber(99) });
+        }, maxRegSize: 2, constants: new LuaValue[] { LuaValue.True, new LuaValue(42), new LuaValue(99) });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	// ── Offset = 1 (fall through) ─────────────────────────────────────
@@ -192,10 +192,10 @@ public class JumpInterpreterTests
 			new Instruction(OpCode.JMP, a: 0, b: 1, c: 0, flags: OpFlags.SignedBX),
 			new Instruction(OpCode.MOVE, a: 0, b: 0, c: 0, flags: OpFlags.KB), // R[0] = 42
             new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaNumber(42) });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue(42) });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -208,10 +208,10 @@ public class JumpInterpreterTests
             new Instruction(OpCode.JMPIF, a: 1, b: 1, c: 0, flags: OpFlags.SignedBX), // offset 1 → next
             new Instruction(OpCode.MOVE, a: 0, b: 1, c: 0, flags: OpFlags.KB),      // R[0] = 42
             new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 2, constants: new LuaValue[] { LuaBoolean.True, new LuaNumber(42) });
+		}, maxRegSize: 2, constants: new LuaValue[] { LuaValue.True, new LuaValue(42) });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	// ── Real backward loop ─────────────────────────────────────────────
@@ -238,12 +238,12 @@ public class JumpInterpreterTests
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
 		}, maxRegSize: 2, constants: new LuaValue[]
 		{
-			new LuaNumber(5),
-			new LuaNumber(0),
-			new LuaNumber(1),
+			new LuaValue(5),
+			new LuaValue(0),
+			new LuaValue(1),
 		});
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(0.0, result.FirstValue().Number());
 	}
 }

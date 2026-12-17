@@ -22,7 +22,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.len('')");
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(0.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -30,7 +30,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.len('hello')");
-		Assert.Equal(5.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(5.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -38,7 +38,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.len('a b c')");
-		Assert.Equal(5.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(5.0, result.FirstValue().Number());
 	}
 
 	// ── string.sub ─────────────────────────────────────────────────
@@ -48,7 +48,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.sub('hello', 2, 4)");
-		Assert.Equal("ell", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("ell", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -56,7 +56,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.sub('hello', 3)");
-		Assert.Equal("llo", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("llo", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -64,7 +64,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.sub('hello', 1, 1)");
-		Assert.Equal("h", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("h", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -72,7 +72,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.sub('hello', -1)");
-		Assert.Equal("o", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("o", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -80,7 +80,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.sub('hi', 10)");
-		Assert.Equal("", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -88,7 +88,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.sub('hello', -3, -1)");
-		Assert.Equal("llo", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("llo", result.FirstValue().Str());
 	}
 
 	// ── string.byte ────────────────────────────────────────────────
@@ -98,7 +98,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.byte('ABC')");
-		Assert.Equal(65.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(65.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -106,7 +106,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.byte('ABC', 2)");
-		Assert.Equal(66.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(66.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -114,7 +114,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.byte('A', 10)");
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(0.0, result.FirstValue().Number());
 	}
 
 	// ── string.char ────────────────────────────────────────────────
@@ -124,7 +124,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.char(65)");
-		Assert.Equal("A", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("A", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -132,7 +132,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.char(72, 101, 108, 108, 111)");
-		Assert.Equal("Hello", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("Hello", result.FirstValue().Str());
 	}
 
 	// ── string.upper / lower ───────────────────────────────────────
@@ -142,7 +142,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.upper('Hello World')");
-		Assert.Equal("HELLO WORLD", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("HELLO WORLD", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -150,7 +150,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.upper('HELLO')");
-		Assert.Equal("HELLO", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("HELLO", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -158,7 +158,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.lower('Hello World')");
-		Assert.Equal("hello world", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("hello world", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -166,7 +166,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.lower('hello')");
-		Assert.Equal("hello", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("hello", result.FirstValue().Str());
 	}
 
 	// ── string.reverse ─────────────────────────────────────────────
@@ -176,7 +176,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.reverse('')");
-		Assert.Equal("", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -184,7 +184,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.reverse('hello')");
-		Assert.Equal("olleh", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("olleh", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -192,7 +192,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.reverse('racecar')");
-		Assert.Equal("racecar", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("racecar", result.FirstValue().Str());
 	}
 
 	// ── string.rep ─────────────────────────────────────────────────
@@ -202,7 +202,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.rep('a', 0)");
-		Assert.Equal("", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -210,7 +210,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.rep('x', 1)");
-		Assert.Equal("x", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("x", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -218,7 +218,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.rep('ab', 3)");
-		Assert.Equal("ababab", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("ababab", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -226,7 +226,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.rep('', 100)");
-		Assert.Equal("", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("", result.FirstValue().Str());
 	}
 
 	// ── string.format ──────────────────────────────────────────────
@@ -236,7 +236,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.format('%s %d', 'test', 42)");
-		Assert.Equal("test 42", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("test 42", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -251,7 +251,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.format('%.2f', 3.14159)");
-		Assert.Equal("3.14", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("3.14", result.FirstValue().Str());
 	}
 
 	// ── string.byte (range) ──────────────────────────────────────────
@@ -261,10 +261,10 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.byte('ABC', 1, 3)");
-		Assert.Equal(3, result.Count);
-		Assert.Equal(65.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(66.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(67.0, Assert.IsType<LuaNumber>(result[2]).Value);
+		Assert.Equal(3, result.Length);
+		Assert.Equal(65.0, result[0].Number());
+		Assert.Equal(66.0, result[1].Number());
+		Assert.Equal(67.0, result[2].Number());
 	}
 
 	[Fact]
@@ -280,9 +280,9 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.byte('Hello', -2, -1)");
-		Assert.Equal(2, result.Count);
-		Assert.Equal(108.0, Assert.IsType<LuaNumber>(result[0]).Value);  // 'l'
-		Assert.Equal(111.0, Assert.IsType<LuaNumber>(result[1]).Value); // 'o'
+		Assert.Equal(2, result.Length);
+		Assert.Equal(108.0, result[0].Number());  // 'l'
+		Assert.Equal(111.0, result[1].Number()); // 'o'
 	}
 
 	// ── string.char (validation) ─────────────────────────────────────
@@ -308,7 +308,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.rep('a', 3, ',')");
-		Assert.Equal("a,a,a", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("a,a,a", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -317,7 +317,7 @@ public class StringLibraryTests
 		var state = CreateState();
 		var withSep = state.Execute("return string.rep('ab', 3, '')");
 		var withoutSep = state.Execute("return string.rep('ab', 3)");
-		Assert.Equal(withoutSep.First.ToString(), withSep.First.ToString());
+		Assert.Equal(withoutSep.FirstValue().ToString(), withSep.FirstValue().ToString());
 	}
 
 	// ── string.find ─────────────────────────────────────────────────
@@ -327,8 +327,8 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.find('hello world', 'world')");
-		Assert.Equal(7.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(11.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(7.0, result[0].Number());
+		Assert.Equal(11.0, result[1].Number());
 	}
 
 	[Fact]
@@ -336,9 +336,9 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.find('hello 42 world', '(%d+)')");
-		Assert.Equal(7.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(8.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal("42", Assert.IsType<LuaString>(result[2]).Value);
+		Assert.Equal(7.0, result[0].Number());
+		Assert.Equal(8.0, result[1].Number());
+		Assert.Equal("42", result[2].Str());
 	}
 
 	[Fact]
@@ -346,7 +346,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.find('hello', 'xyz')");
-		Assert.IsType<LuaNil>(result.First);
+		result.FirstValue().IsNilValue();
 	}
 
 	[Fact]
@@ -354,7 +354,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.find('aaaa', 'aa', 3)");
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[0]).Value);
+		Assert.Equal(3.0, result[0].Number());
 	}
 
 	[Fact]
@@ -363,10 +363,10 @@ public class StringLibraryTests
 		var state = CreateState();
 		// Without plain: '.' matches any char
 		var withPattern = state.Execute("return string.find('hello', 'h.')");
-		Assert.NotEqual(LuaNil.Instance, withPattern.First);
+		Assert.NotEqual(LuaValue.Nil, withPattern.FirstValue());
 		// With plain: '.' is literal
 		var withPlain = state.Execute("return string.find('h.llo', 'h.', 1, true)");
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(withPlain[0]).Value);
+		Assert.Equal(1.0, withPlain[0].Number());
 	}
 
 	// ── string.match ────────────────────────────────────────────────
@@ -376,7 +376,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.match('hello 42 world', '%d+')");
-		Assert.Equal("42", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("42", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -384,8 +384,8 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.match('one two three', '(%a+) (%a+)')");
-		Assert.Equal("one", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Equal("two", Assert.IsType<LuaString>(result[1]).Value);
+		Assert.Equal("one", result[0].Str());
+		Assert.Equal("two", result[1].Str());
 	}
 
 	[Fact]
@@ -393,7 +393,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.match('hello', '%d+')");
-		Assert.IsType<LuaNil>(result.First);
+		result.FirstValue().IsNilValue();
 	}
 
 	[Fact]
@@ -401,9 +401,9 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var found = state.Execute("return string.match('123 abc', '^%d+')");
-		Assert.Equal("123", Assert.IsType<LuaString>(found.First).Value);
+		Assert.Equal("123", found.FirstValue().Str());
 		var notFound = state.Execute("return string.match('abc 123', '^%d+')");
-		Assert.IsType<LuaNil>(notFound.First);
+		notFound.FirstValue().IsNilValue();
 	}
 
 	// ── bracket classes ────────────────────────────────────────────
@@ -413,7 +413,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.match('abc', '([^z]+)')");
-		Assert.Equal("abc", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("abc", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -421,7 +421,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute(@"return string.match('a\nb', '([^\n]+)')");
-		Assert.Equal("a", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("a", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -429,7 +429,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.match('a/b/c', '([^/]+)$')");
-		Assert.Equal("c", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("c", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -437,9 +437,9 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute(@"return string.match('12\t3\tfoo/bar.txt', '^([^\t]+)\t([^\t]+)\t(.*)$')");
-		Assert.Equal("12", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Equal("3", Assert.IsType<LuaString>(result[1]).Value);
-		Assert.Equal("foo/bar.txt", Assert.IsType<LuaString>(result[2]).Value);
+		Assert.Equal("12", result[0].Str());
+		Assert.Equal("3", result[1].Str());
+		Assert.Equal("foo/bar.txt", result[2].Str());
 	}
 
 	[Fact]
@@ -447,8 +447,8 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.match('abc123', '([a-c]+)(%d+)')");
-		Assert.Equal("abc", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Equal("123", Assert.IsType<LuaString>(result[1]).Value);
+		Assert.Equal("abc", result[0].Str());
+		Assert.Equal("123", result[1].Str());
 	}
 
 	[Fact]
@@ -456,10 +456,10 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var equals = state.Execute("return string.match(']', '[]]')");
-		Assert.Equal("]", Assert.IsType<LuaString>(equals.First).Value);
+		Assert.Equal("]", equals.FirstValue().Str());
 
 		var negated = state.Execute("return string.match(']', '[^]]')");
-		Assert.IsType<LuaNil>(negated.First);
+		negated.FirstValue().IsNilValue();
 	}
 
 	[Fact]
@@ -467,7 +467,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.match('^', '[a^]')");
-		Assert.Equal("^", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("^", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -481,10 +481,10 @@ public class StringLibraryTests
 			end
 			return #t, t[1], t[2], t[3]
 		");
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal("a", Assert.IsType<LuaString>(result[1]).Value);
-		Assert.Equal("b", Assert.IsType<LuaString>(result[2]).Value);
-		Assert.Equal("c", Assert.IsType<LuaString>(result[3]).Value);
+		Assert.Equal(3.0, result[0].Number());
+		Assert.Equal("a", result[1].Str());
+		Assert.Equal("b", result[2].Str());
+		Assert.Equal("c", result[3].Str());
 	}
 
 	[Fact]
@@ -492,8 +492,8 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute(@"return string.gsub('12\t3', '([^\t]+)', 'X')");
-		Assert.Equal("X\tX", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal("X\tX", result[0].Str());
+		Assert.Equal(2.0, result[1].Number());
 	}
 
 	[Fact]
@@ -501,8 +501,8 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute(@"return string.find('abc', '%f[%z]')");
-		Assert.Equal(4.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(4.0, result[0].Number());
+		Assert.Equal(3.0, result[1].Number());
 	}
 
 	[Fact]
@@ -510,8 +510,8 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.find('abc', '$')");
-		Assert.Equal(4.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(4.0, result[0].Number());
+		Assert.Equal(3.0, result[1].Number());
 	}
 
 	// ── string.gmatch ───────────────────────────────────────────────
@@ -527,9 +527,9 @@ public class StringLibraryTests
 			end
 			return t[1], t[2], t[3]
 		");
-		Assert.Equal("one", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Equal("two", Assert.IsType<LuaString>(result[1]).Value);
-		Assert.Equal("three", Assert.IsType<LuaString>(result[2]).Value);
+		Assert.Equal("one", result[0].Str());
+		Assert.Equal("two", result[1].Str());
+		Assert.Equal("three", result[2].Str());
 	}
 
 	[Fact]
@@ -543,8 +543,8 @@ public class StringLibraryTests
 			end
 			return t[1], t[2]
 		");
-		Assert.Equal("key1:val1", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Equal("key2:val2", Assert.IsType<LuaString>(result[1]).Value);
+		Assert.Equal("key1:val1", result[0].Str());
+		Assert.Equal("key2:val2", result[1].Str());
 	}
 
 	// ── string.gsub ─────────────────────────────────────────────────
@@ -554,8 +554,8 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.gsub('hello world', '%l+', 'X')");
-		Assert.Equal("X X", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result[1]).Value); // 'hello' and 'world'
+		Assert.Equal("X X", result[0].Str());
+		Assert.Equal(2.0, result[1].Number()); // 'hello' and 'world'
 	}
 
 	[Fact]
@@ -563,7 +563,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.gsub('hello world', '(%l)(%l+)', '%1')");
-		Assert.Equal("h w", Assert.IsType<LuaString>(result[0]).Value);
+		Assert.Equal("h w", result[0].Str());
 	}
 
 	[Fact]
@@ -575,7 +575,7 @@ public class StringLibraryTests
 				return string.upper(a) .. b
 			end)
 		");
-		Assert.Equal("Hello World", Assert.IsType<LuaString>(result[0]).Value);
+		Assert.Equal("Hello World", result[0].Str());
 	}
 
 	[Fact]
@@ -586,7 +586,7 @@ public class StringLibraryTests
 			local t = { hello = 'HELLO', world = 'WORLD' }
 			return string.gsub('hello world', '(%a+)', t)
 		");
-		Assert.Equal("HELLO WORLD", Assert.IsType<LuaString>(result[0]).Value);
+		Assert.Equal("HELLO WORLD", result[0].Str());
 	}
 
 	[Fact]
@@ -594,8 +594,8 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.gsub('a a a a', '%a', 'X', 2)");
-		Assert.Equal("X X a a", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal("X X a a", result[0].Str());
+		Assert.Equal(2.0, result[1].Number());
 	}
 
 	[Fact]
@@ -603,8 +603,8 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.gsub('hello', '%d', 'X')");
-		Assert.Equal("hello", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal("hello", result[0].Str());
+		Assert.Equal(0.0, result[1].Number());
 	}
 
 	// ── string.format (extensions) ───────────────────────────────────
@@ -614,7 +614,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.format('%o', 255)");
-		Assert.Equal("377", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("377", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -622,7 +622,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.format('%q', 'hello world')");
-		Assert.Equal("\"hello world\"", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("\"hello world\"", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -630,7 +630,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.format('%q', 'hello \"world\"')");
-		Assert.Equal("\"hello \\\"world\\\"\"", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("\"hello \\\"world\\\"\"", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -639,7 +639,7 @@ public class StringLibraryTests
 		var state = CreateState();
 		var result = state.Execute("return string.format('%a', 1.0)");
 		// Lua: %a on 1.0 gives "0x1p+0" or similar
-		var str = Assert.IsType<LuaString>(result.First).Value;
+		var str = result.FirstValue().Str();
 		Assert.Contains("0x", str);
 	}
 
@@ -648,7 +648,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.format('%05d', 42)");
-		Assert.Equal("00042", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("00042", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -656,7 +656,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.format('%-5d', 42)");
-		Assert.Equal("42   ", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("42   ", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -665,7 +665,7 @@ public class StringLibraryTests
 		var state = CreateState();
 		// %p should return something (type name in our impl)
 		var result = state.Execute("return string.format('%p', 'test')");
-		Assert.False(string.IsNullOrEmpty(Assert.IsType<LuaString>(result.First).Value));
+		Assert.False(string.IsNullOrEmpty(result.FirstValue().Str()));
 	}
 
 	// ── string.pack / packsize / unpack ──────────────────────────────
@@ -675,7 +675,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var packed = state.Execute("return string.pack('b', -128)");
-		Assert.Equal(1, Assert.IsType<LuaString>(packed.First).Value.Length);
+		Assert.Equal(1, packed.FirstValue().Str().Length);
 	}
 
 	[Fact]
@@ -687,7 +687,7 @@ public class StringLibraryTests
 			local val = string.unpack('i4', packed)
 			return val
 		");
-		Assert.Equal(12345.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(12345.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -699,8 +699,8 @@ public class StringLibraryTests
 			local a, b = string.unpack('i2f', packed)
 			return a, b
 		");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(3.14, Math.Round(Assert.IsType<LuaNumber>(result[1]).Value, 2));
+		Assert.Equal(42.0, result[0].Number());
+		Assert.Equal(3.14, Math.Round(result[1].Number(), 2));
 	}
 
 	[Fact]
@@ -708,7 +708,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.packsize('i4')");
-		Assert.Equal(4.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(4.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -717,7 +717,7 @@ public class StringLibraryTests
 		var state = CreateState();
 		var result = state.Execute("return string.packsize('bhi')");
 		// b=1, h=2, i=4 = 7
-		Assert.Equal(7.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(7.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -729,7 +729,7 @@ public class StringLibraryTests
 			local val = string.unpack('c5', packed)
 			return val
 		");
-		Assert.Equal("hello", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("hello", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -742,8 +742,8 @@ public class StringLibraryTests
 			local b = string.unpack('i2', packed, pos)
 			return a, b
 		");
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(20.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(10.0, result[0].Number());
+		Assert.Equal(20.0, result[1].Number());
 	}
 
 	// ── Type metatables ────────────────────────────────────────────
@@ -755,7 +755,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.find('hello', 'l', -2)");
-		Assert.Equal(4.0, Assert.IsType<LuaNumber>(result[0]).Value);
+		Assert.Equal(4.0, result[0].Number());
 	}
 
 	[Fact]
@@ -763,7 +763,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.find('hello', 'l', 10)");
-		Assert.IsType<LuaNil>(result.First);
+		result.FirstValue().IsNilValue();
 	}
 
 	[Fact]
@@ -771,7 +771,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.match('hello 123', '%a+')");
-		Assert.Equal("hello", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("hello", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -779,9 +779,9 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.find('hello 42', '%d+')");
-		Assert.Equal(2, result.Count); // start, end only, no captures
-		Assert.Equal(7.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(8.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(2, result.Length); // start, end only, no captures
+		Assert.Equal(7.0, result[0].Number());
+		Assert.Equal(8.0, result[1].Number());
 	}
 
 	[Fact]
@@ -790,7 +790,7 @@ public class StringLibraryTests
 		var state = CreateState();
 		var result = state.Execute("return string.gsub('ab', '', 'X')");
 		// Each position matches empty pattern: before a, between a and b, after b
-		Assert.Equal("XaXbX", Assert.IsType<LuaString>(result[0]).Value);
+		Assert.Equal("XaXbX", result[0].Str());
 	}
 
 	[Fact]
@@ -798,7 +798,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.gsub('hello world', '%a+', '%0')");
-		Assert.Equal("hello world", Assert.IsType<LuaString>(result[0]).Value);
+		Assert.Equal("hello world", result[0].Str());
 	}
 
 	[Fact]
@@ -806,7 +806,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.sub('hello', 4, 2)");
-		Assert.Equal("", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -815,7 +815,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.char(0, 128, 255)");
-		Assert.Equal(3, Assert.IsType<LuaString>(result.First).Value.Length);
+		Assert.Equal(3, result.FirstValue().Str().Length);
 	}
 
 	[Fact]
@@ -826,7 +826,7 @@ public class StringLibraryTests
 			local t = { hello = 'HELLO' }
 			return string.gsub('hello world', '(%a+)', t)
 		");
-		Assert.Equal("HELLO world", Assert.IsType<LuaString>(result[0]).Value);
+		Assert.Equal("HELLO world", result[0].Str());
 	}
 
 	[Fact]
@@ -834,7 +834,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.rep('', 3, ',')");
-		Assert.Equal(",,", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal(",,", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -842,7 +842,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.rep('a', -1)");
-		Assert.Equal("", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -850,7 +850,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.format('%#X', 255)");
-		Assert.Equal("0XFF", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("0XFF", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -858,7 +858,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.format('%f', 1/0)");
-		Assert.Equal("inf", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("inf", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -870,7 +870,7 @@ public class StringLibraryTests
 			local val = string.unpack('H', packed)
 			return val
 		");
-		Assert.Equal(65000.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(65000.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -878,7 +878,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.packsize('fd')");
-		Assert.Equal(12.0, Assert.IsType<LuaNumber>(result.First).Value); // 4 + 8
+		Assert.Equal(12.0, result.FirstValue().Number()); // 4 + 8
 	}
 
 
@@ -896,7 +896,7 @@ public class StringLibraryTests
 			local fn = load(data)
 			return fn(2, 3)
 		");
-		Assert.Equal(5.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(5.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -909,7 +909,7 @@ public class StringLibraryTests
 			local fn = load(data)
 			return fn()
 		");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -954,8 +954,8 @@ public class StringLibraryTests
 			local ok, err = pcall(loaded)
 			return ok, err
 		");
-		Assert.Equal(LuaBoolean.False, result[0]);
-		Assert.Contains("number", Assert.IsType<LuaString>(result[1]).Value);
+		Assert.Equal(LuaValue.False, result[0]);
+		Assert.Contains("number", result[1].Str());
 	}
 
 	[Fact]
@@ -971,7 +971,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return ('a b c'):len()");
-		Assert.Equal(5.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(5.0, result.FirstValue().Number());
 	}
 
 	// ── argument checking (pcall-safe errors) ──────────────────────
@@ -984,8 +984,8 @@ public class StringLibraryTests
 			local ok, err = pcall(string.format, '%d', nil)
 			return ok, err
 		");
-		Assert.Equal(LuaBoolean.False, result[0]);
-		var message = Assert.IsType<LuaString>(result[1]).Value;
+		Assert.Equal(LuaValue.False, result[0]);
+		var message = result[1].Str();
 		Assert.Contains("bad argument #2", message);
 		Assert.Contains("got nil", message);
 	}
@@ -998,8 +998,8 @@ public class StringLibraryTests
 			local ok, err = pcall(string.format, '%.2f', nil)
 			return ok, err
 		");
-		Assert.Equal(LuaBoolean.False, result[0]);
-		Assert.Contains("bad argument #2", Assert.IsType<LuaString>(result[1]).Value);
+		Assert.Equal(LuaValue.False, result[0]);
+		Assert.Contains("bad argument #2", result[1].Str());
 	}
 
 	[Fact]
@@ -1010,8 +1010,8 @@ public class StringLibraryTests
 			local ok, err = pcall(string.format, '%d %d', 1)
 			return ok, err
 		");
-		Assert.Equal(LuaBoolean.False, result[0]);
-		var message = Assert.IsType<LuaString>(result[1]).Value;
+		Assert.Equal(LuaValue.False, result[0]);
+		var message = result[1].Str();
 		Assert.Contains("bad argument #3", message);
 		Assert.Contains("no value", message);
 	}
@@ -1021,10 +1021,10 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var decimalResult = state.Execute("return string.format('%d', '42')");
-		Assert.Equal("42", Assert.IsType<LuaString>(decimalResult.First).Value);
+		Assert.Equal("42", decimalResult.FirstValue().Str());
 
 		var hexResult = state.Execute("return string.format('%x', '255')");
-		Assert.Equal("ff", Assert.IsType<LuaString>(hexResult.First).Value);
+		Assert.Equal("ff", hexResult.FirstValue().Str());
 	}
 
 	[Fact]
@@ -1035,8 +1035,8 @@ public class StringLibraryTests
 			local ok, err = pcall(string.rep, 'a', nil)
 			return ok, err
 		");
-		Assert.Equal(LuaBoolean.False, result[0]);
-		var message = Assert.IsType<LuaString>(result[1]).Value;
+		Assert.Equal(LuaValue.False, result[0]);
+		var message = result[1].Str();
 		Assert.Contains("bad argument #2", message);
 		Assert.Contains("got nil", message);
 	}
@@ -1049,8 +1049,8 @@ public class StringLibraryTests
 			local ok, err = pcall(string.rep, 'a')
 			return ok, err
 		");
-		Assert.Equal(LuaBoolean.False, result[0]);
-		var message = Assert.IsType<LuaString>(result[1]).Value;
+		Assert.Equal(LuaValue.False, result[0]);
+		var message = result[1].Str();
 		Assert.Contains("bad argument #2", message);
 		Assert.Contains("no value", message);
 	}
@@ -1063,8 +1063,8 @@ public class StringLibraryTests
 			local ok, err = pcall(string.sub, 'abc', nil)
 			return ok, err
 		");
-		Assert.Equal(LuaBoolean.False, result[0]);
-		var message = Assert.IsType<LuaString>(result[1]).Value;
+		Assert.Equal(LuaValue.False, result[0]);
+		var message = result[1].Str();
 		Assert.Contains("bad argument #2", message);
 		Assert.Contains("got nil", message);
 	}
@@ -1074,7 +1074,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.sub('hello', 2, nil)");
-		Assert.Equal("ello", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("ello", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -1082,7 +1082,7 @@ public class StringLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return string.match('abc', 'b', nil)");
-		Assert.Equal("b", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("b", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -1093,8 +1093,8 @@ public class StringLibraryTests
 			local ok, err = pcall(string.char, 65, nil)
 			return ok, err
 		");
-		Assert.Equal(LuaBoolean.False, result[0]);
-		var message = Assert.IsType<LuaString>(result[1]).Value;
+		Assert.Equal(LuaValue.False, result[0]);
+		var message = result[1].Str();
 		Assert.Contains("bad argument #2", message);
 		Assert.Contains("got nil", message);
 	}
@@ -1107,7 +1107,7 @@ public class StringLibraryTests
 			local ok, err = pcall(string.pack, 'i4', 'abc')
 			return ok, err
 		");
-		Assert.Equal(LuaBoolean.False, result[0]);
-		Assert.Contains("number expected", Assert.IsType<LuaString>(result[1]).Value);
+		Assert.Equal(LuaValue.False, result[0]);
+		Assert.Contains("number expected", result[1].Str());
 	}
 }

@@ -32,14 +32,14 @@ public class UserDataMetatableGeneratorTests
 		public string ParamsSum(params int[] numbers) =>
 			$"sum={numbers.Sum()}";
 
-		public LuaTable Native(LuaValue any, LuaString? str = null) => new LuaTable
+		public LuaTable Native(LuaValue any, LuaValue str = default) => new LuaTable
 		{
 			["any"] = any,
-			["str"] = (LuaValue?)str ?? LuaBoolean.True
+			["str"] = str.IsNil ? LuaValue.True : str
 		};
 
 		public LuaValue NativeParams(int height, params LuaValue[] values) =>
-			new LuaString($"height={height}, values={string.Join(", ", values)}");
+			new LuaValue($"height={height}, values={string.Join(", ", values)}");
 
 		public override string ToString() => $"Player:{Name}({Level})";
 	}
@@ -142,8 +142,8 @@ public class UserDataMetatableGeneratorTests
 	{
 		var mt = UserDataMetatableGenerator.CreateMetatable(typeof(Player));
 		var nameVal = mt.Get(LuaMetatableEvent.Name);
-		var nameStr = Assert.IsType<LuaString>(nameVal);
-		Assert.Contains("Player", nameStr.Value);
+		var nameStr = nameVal.Str();
+		Assert.Contains("Player", nameStr);
 	}
 
 	// ── __tostring ───────────────────────────────────────────────────────
@@ -156,8 +156,8 @@ public class UserDataMetatableGeneratorTests
 		UserDataMetatableGenerator.RegisterObject(state, "p", player);
 
 		var result = state.Execute("return tostring(p)");
-		var s = Assert.IsType<LuaString>(result.First);
-		Assert.Equal("Player:Arthas(80)", s.Value);
+		var s = result.FirstValue().Str();
+		Assert.Equal("Player:Arthas(80)", s);
 	}
 
 	// ── Property read ────────────────────────────────────────────────────
@@ -170,8 +170,8 @@ public class UserDataMetatableGeneratorTests
 		UserDataMetatableGenerator.RegisterObject(state, "p", player);
 
 		var result = state.Execute("return p.Name");
-		var s = Assert.IsType<LuaString>(result.First);
-		Assert.Equal("Thrall", s.Value);
+		var s = result.FirstValue().Str();
+		Assert.Equal("Thrall", s);
 	}
 
 	[Fact]
@@ -182,8 +182,8 @@ public class UserDataMetatableGeneratorTests
 		UserDataMetatableGenerator.RegisterObject(state, "p", player);
 
 		var result = state.Execute("return p.Level");
-		var n = Assert.IsType<LuaNumber>(result.First);
-		Assert.Equal(55.0, n.Value);
+		var n = result.FirstValue().Number();
+		Assert.Equal(55.0, n);
 	}
 
 	// ── Property write ───────────────────────────────────────────────────
@@ -220,8 +220,8 @@ public class UserDataMetatableGeneratorTests
 		UserDataMetatableGenerator.RegisterObject(state, "c", container);
 
 		var result = state.Execute("return c.Value");
-		var s = Assert.IsType<LuaString>(result.First);
-		Assert.Equal("field-value", s.Value);
+		var s = result.FirstValue().Str();
+		Assert.Equal("field-value", s);
 	}
 
 	// ── Method call ──────────────────────────────────────────────────────
@@ -234,8 +234,8 @@ public class UserDataMetatableGeneratorTests
 		UserDataMetatableGenerator.RegisterObject(state, "p", player);
 
 		var result = state.Execute("return p:Greet()");
-		var s = Assert.IsType<LuaString>(result.First);
-		Assert.Equal("Hi, I'm Muradin!", s.Value);
+		var s = result.FirstValue().Str();
+		Assert.Equal("Hi, I'm Muradin!", s);
 	}
 
 	[Fact]
@@ -246,8 +246,8 @@ public class UserDataMetatableGeneratorTests
 		UserDataMetatableGenerator.RegisterObject(state, "p", player);
 
 		var result = state.Execute("return p:Greet('Hello')");
-		var s = Assert.IsType<LuaString>(result.First);
-		Assert.Equal("Hello, I'm Sylvanas!", s.Value);
+		var s = result.FirstValue().Str();
+		Assert.Equal("Hello, I'm Sylvanas!", s);
 	}
 
 	[Fact]
@@ -258,8 +258,8 @@ public class UserDataMetatableGeneratorTests
 		UserDataMetatableGenerator.RegisterObject(state, "p", player);
 
 		var result = state.Execute("return p.Greet(p, 'Ah')");
-		var s = Assert.IsType<LuaString>(result.First);
-		Assert.Equal("Ah, I'm Kael'thas!", s.Value);
+		var s = result.FirstValue().Str();
+		Assert.Equal("Ah, I'm Kael'thas!", s);
 	}
 
 	[Fact]
@@ -270,7 +270,7 @@ public class UserDataMetatableGeneratorTests
 		UserDataMetatableGenerator.RegisterObject(state, "p", player);
 
 		var result = state.Execute("return p:Greet()");
-		Assert.Contains("Hi", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Contains("Hi", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -281,7 +281,7 @@ public class UserDataMetatableGeneratorTests
 		UserDataMetatableGenerator.RegisterObject(state, "p", player);
 
 		var result = state.Execute("return p:Greet('Yo')");
-		Assert.Contains("Yo", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Contains("Yo", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -292,7 +292,7 @@ public class UserDataMetatableGeneratorTests
 		UserDataMetatableGenerator.RegisterObject(state, "p", player);
 
 		var result = state.Execute("return p:Add(3, 4)");
-		Assert.Equal(7.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(7.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -302,12 +302,12 @@ public class UserDataMetatableGeneratorTests
 		var player = new Player();
 		UserDataMetatableGenerator.RegisterObject(state, "p", player);
 
-		var result1 = Assert.IsType<LuaTable>(state.Execute("return p:Native(3)").First);
-		var result2 = Assert.IsType<LuaTable>(state.Execute("return p:Native({ a = 'abc' }, 'def')").First);
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result1["any"]).Value);
-		Assert.Equal(true, Assert.IsType<LuaBoolean>(result1["str"]));
-		Assert.Equal("abc", Assert.IsType<LuaString>((result2["any"] as LuaTable)?["a"]));
-		Assert.Equal("def", Assert.IsType<LuaString>(result2["str"]));
+		var result1 = state.Execute("return p:Native(3)").FirstValue().Table();
+		var result2 = state.Execute("return p:Native({ a = 'abc' }, 'def')").FirstValue().Table();
+		Assert.Equal(3.0, result1["any"].Number());
+		Assert.True(result1["str"].Bool());
+		Assert.Equal("abc", result2["any"].Table()["a"].Str());
+		Assert.Equal("def", result2["str"].Str());
 	}
 
 	[Fact]
@@ -317,10 +317,10 @@ public class UserDataMetatableGeneratorTests
 		var player = new Player();
 		UserDataMetatableGenerator.RegisterObject(state, "p", player);
 
-		var result1 = Assert.IsType<LuaString>(state.Execute("return p:NativeParams(3)").First);
-		var result2 = Assert.IsType<LuaString>(state.Execute("return p:NativeParams(1, 'def', 2, true)").First);
-		Assert.Equal("height=3, values=", result1.Value);
-		Assert.Equal("height=1, values=def, 2, true", result2.Value);
+		var result1 = state.Execute("return p:NativeParams(3)").FirstValue().Str();
+		var result2 = state.Execute("return p:NativeParams(1, 'def', 2, true)").FirstValue().Str();
+		Assert.Equal("height=3, values=", result1);
+		Assert.Equal("height=1, values=def, 2, true", result2);
 	}
 
 	// ── Params method ────────────────────────────────────────────────────
@@ -333,8 +333,8 @@ public class UserDataMetatableGeneratorTests
 		UserDataMetatableGenerator.RegisterObject(state, "p", player);
 
 		var result = state.Execute("return p:ParamsSum(1, 2, 3, 4, 5)");
-		var s = Assert.IsType<LuaString>(result.First);
-		Assert.Equal("sum=15", s.Value);
+		var s = result.FirstValue().Str();
+		Assert.Equal("sum=15", s);
 	}
 
 	// ── __len (Count / Length property) ──────────────────────────────────
@@ -350,7 +350,7 @@ public class UserDataMetatableGeneratorTests
 		UserDataMetatableGenerator.RegisterObject(state, "c", counter);
 
 		var result = state.Execute("return #c");
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(3.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -362,7 +362,7 @@ public class UserDataMetatableGeneratorTests
 		UserDataMetatableGenerator.RegisterObject(state, "c", counter);
 
 		var result = state.Execute("return #c");
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(1.0, result.FirstValue().Number());
 	}
 
 	// ── __pairs (IEnumerable) ────────────────────────────────────────────
@@ -381,7 +381,7 @@ public class UserDataMetatableGeneratorTests
 			end
 			return sum
 		");
-		Assert.Equal(60.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(60.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -398,7 +398,7 @@ public class UserDataMetatableGeneratorTests
 			end
 			return count
 		");
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(0.0, result.FirstValue().Number());
 	}
 
 	// ── Errors ───────────────────────────────────────────────────────────
@@ -411,7 +411,7 @@ public class UserDataMetatableGeneratorTests
 		UserDataMetatableGenerator.RegisterObject(state, "p", player);
 
 		var result = state.Execute("return p.NonExistentProperty");
-		Assert.IsType<LuaNil>(result.First);
+		result.FirstValue().IsNilValue();
 	}
 
 	[Fact]
@@ -422,7 +422,7 @@ public class UserDataMetatableGeneratorTests
 		UserDataMetatableGenerator.RegisterObject(state, "p", player);
 
 		var result = state.Execute("return p.NonExistentMethod");
-		Assert.IsType<LuaNil>(result.First);
+		result.FirstValue().IsNilValue();
 	}
 
 	[Fact]
@@ -451,7 +451,7 @@ public class UserDataMetatableGeneratorTests
 
 		// Check it's accessible from Lua.
 		var result = state.Execute("return p");
-		Assert.Same(ud, result.First);
+		Assert.Equal(new LuaValue(ud), result.FirstValue());
 	}
 
 	[Fact]
@@ -459,12 +459,12 @@ public class UserDataMetatableGeneratorTests
 	{
 		var table = new LuaTable();
 		var player = new Player { Name = "Malfurion" };
-		UserDataMetatableGenerator.RegisterObject(table, new LuaString("hero"), player);
+		UserDataMetatableGenerator.RegisterObject(table, new LuaValue("hero"), player);
 
-		var name = Assert.IsType<LuaString>(LuaValueConverter.ToLuaValue(player.Name));
+		var name = LuaValueConverter.ToLuaValue(player.Name).Str();
 		// Just verify it's stored properly
 		var stored = table.Get("hero");
-		var ud = Assert.IsType<LuaUserData>(stored);
+		var ud = stored.UserData();
 		Assert.Same(player, ud.Target);
 	}
 
@@ -488,7 +488,7 @@ public class UserDataMetatableGeneratorTests
 		var obj = new FuzzyTestClass();
 		UserDataMetatableGenerator.RegisterObject(state, "o", obj);
 		var result = state.Execute("return o:Rotate180()");
-		Assert.Equal("rotated", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("rotated", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -498,7 +498,7 @@ public class UserDataMetatableGeneratorTests
 		var obj = new FuzzyTestClass();
 		UserDataMetatableGenerator.RegisterObject(state, "o", obj);
 		var result = state.Execute("return o:rotate180()");
-		Assert.Equal("rotated", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("rotated", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -508,7 +508,7 @@ public class UserDataMetatableGeneratorTests
 		var obj = new FuzzyTestClass();
 		UserDataMetatableGenerator.RegisterObject(state, "o", obj);
 		var result = state.Execute("return o:rotate_180()");
-		Assert.Equal("rotated", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("rotated", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -518,7 +518,7 @@ public class UserDataMetatableGeneratorTests
 		var obj = new FuzzyTestClass();
 		UserDataMetatableGenerator.RegisterObject(state, "o", obj);
 		var result = state.Execute("return o:ROTATE_180()");
-		Assert.Equal("rotated", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("rotated", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -528,7 +528,7 @@ public class UserDataMetatableGeneratorTests
 		var obj = new FuzzyTestClass();
 		UserDataMetatableGenerator.RegisterObject(state, "o", obj);
 		var result = state.Execute("return o.xml_data");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -538,7 +538,7 @@ public class UserDataMetatableGeneratorTests
 		var obj = new FuzzyTestClass();
 		UserDataMetatableGenerator.RegisterObject(state, "o", obj);
 		var result = state.Execute("return o:http_request()");
-		Assert.Equal("request", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("request", result.FirstValue().Str());
 	}
 
 	// ── LuaHidden / LuaVisible attributes ───────────────────────────────
@@ -550,7 +550,7 @@ public class UserDataMetatableGeneratorTests
 		var obj = new VisibilityTestClass();
 		UserDataMetatableGenerator.RegisterObject(state, "o", obj);
 		var result = state.Execute("return o:PublicMember()");
-		Assert.Equal("public", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("public", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -560,7 +560,7 @@ public class UserDataMetatableGeneratorTests
 		var obj = new VisibilityTestClass();
 		UserDataMetatableGenerator.RegisterObject(state, "o", obj);
 		var result = state.Execute("return o.HiddenMember");
-		Assert.IsType<LuaNil>(result.First);
+		result.FirstValue().IsNilValue();
 	}
 
 	[Fact]
@@ -570,7 +570,7 @@ public class UserDataMetatableGeneratorTests
 		var obj = new VisibilityTestClass();
 		UserDataMetatableGenerator.RegisterObject(state, "o", obj);
 		var result = state.Execute("return o:PrivateVisibleMember()");
-		Assert.Equal("private-visible", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("private-visible", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -580,7 +580,7 @@ public class UserDataMetatableGeneratorTests
 		var obj = new VisibilityTestClass();
 		UserDataMetatableGenerator.RegisterObject(state, "o", obj);
 		var result = state.Execute("return o.HiddenProperty");
-		Assert.IsType<LuaNil>(result.First);
+		result.FirstValue().IsNilValue();
 	}
 
 	[Fact]
@@ -590,7 +590,7 @@ public class UserDataMetatableGeneratorTests
 		var obj = new VisibilityTestClass();
 		UserDataMetatableGenerator.RegisterObject(state, "o", obj);
 		var result = state.Execute("return o.PrivateVisibleField");
-		Assert.Equal(123.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(123.0, result.FirstValue().Number());
 	}
 
 	[Fact]

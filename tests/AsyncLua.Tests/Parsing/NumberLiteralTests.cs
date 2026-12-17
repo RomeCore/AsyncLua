@@ -11,11 +11,11 @@ public class NumberLiteralTests
 {
 	private static LuaState CreateState() => new LuaState().LoadDefaultLibraries();
 
-	private static LuaNumber Literal(string literal)
+	private static double Literal(string literal)
 	{
 		var state = CreateState();
 		var result = state.Execute("return " + literal);
-		return Assert.IsType<LuaNumber>(result[0]);
+		return result[0].Number();
 	}
 
 	// ── Decimal, with and without an exponent ───────────────────────
@@ -33,7 +33,7 @@ public class NumberLiteralTests
 	[InlineData("1e-300", 1e-300)]
 	public void DecimalExponent_IsParsed(string literal, double expected)
 	{
-		Assert.Equal(expected, Literal(literal).Value);
+		Assert.Equal(expected, Literal(literal));
 	}
 
 	[Theory]
@@ -42,7 +42,7 @@ public class NumberLiteralTests
 	[InlineData("3.0", 3.0)]
 	public void DecimalWithoutTheOtherHalfOfThePoint_IsParsed(string literal, double expected)
 	{
-		Assert.Equal(expected, Literal(literal).Value);
+		Assert.Equal(expected, Literal(literal));
 	}
 
 	// ── Hexadecimal ─────────────────────────────────────────────────
@@ -53,7 +53,7 @@ public class NumberLiteralTests
 	[InlineData("0xA", 10.0)]
 	public void HexadecimalLiteral_IsParsed(string literal, double expected)
 	{
-		Assert.Equal(expected, Literal(literal).Value);
+		Assert.Equal(expected, Literal(literal));
 	}
 
 	/// <summary>
@@ -68,7 +68,7 @@ public class NumberLiteralTests
 	[InlineData("0x.8p1", 1.0)]
 	public void HexadecimalFloat_IsParsed(string literal, double expected)
 	{
-		Assert.Equal(expected, Literal(literal).Value);
+		Assert.Equal(expected, Literal(literal));
 	}
 
 	// ── The literal is a number, not a name glued to something ──────
@@ -79,9 +79,9 @@ public class NumberLiteralTests
 		var state = CreateState();
 		var result = state.Execute("return 1e3 + 1, 10 / 1e1, #{1e3, 2e0}");
 
-		Assert.Equal(1001.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[1]).Value);
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result[2]).Value);
+		Assert.Equal(1001.0, result[0].Number());
+		Assert.Equal(1.0, result[1].Number());
+		Assert.Equal(2.0, result[2].Number());
 	}
 
 	[Fact]
@@ -91,7 +91,7 @@ public class NumberLiteralTests
 		var state = CreateState();
 		var result = state.Execute("local x = 1e3 return x");
 
-		Assert.Equal(1000.0, Assert.IsType<LuaNumber>(result[0]).Value);
+		Assert.Equal(1000.0, result[0].Number());
 	}
 
 	// ── What must NOT compile ───────────────────────────────────────
@@ -109,7 +109,7 @@ public class NumberLiteralTests
 		var state = CreateState();
 		var result = state.Execute("local f = load('return " + literal + "') return f == nil");
 
-		Assert.True(Assert.IsType<LuaBoolean>(result[0]).Value,
+		Assert.True(result[0].Bool(),
 			$"'{literal}' should not compile");
 	}
 }

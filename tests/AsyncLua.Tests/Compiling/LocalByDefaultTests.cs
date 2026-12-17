@@ -20,19 +20,19 @@ public class LocalByDefaultTests
 	[Fact]
 	public void AssignmentToAnOuterLocal_UpdatesThatLocal()
 	{
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(Run(
+		Assert.Equal(1.0, Run(
 			"local n = 0 " +
 			"n = n + 1 " +
-			"return n")).Value);
+			"return n").Number());
 	}
 
 	[Fact]
 	public void AssignmentInsideALoop_UpdatesTheOuterLocal()
 	{
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(Run(
+		Assert.Equal(3.0, Run(
 			"local n = 0 " +
 			"for i = 1, 3 do n = n + 1 end " +
-			"return n")).Value);
+			"return n").Number());
 	}
 
 	[Fact]
@@ -41,30 +41,30 @@ public class LocalByDefaultTests
 		var state = CreateState();
 		state.Execute("x = 42");
 
-		Assert.Same(LuaNil.Instance, state.Globals.Get("x"));
+		Assert.Equal(LuaValue.Nil, state.Globals.Get("x"));
 	}
 
 	[Fact]
 	public void AssignmentInsideANestedFunction_UpdatesTheEnclosingLocal()
 	{
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(Run(
+		Assert.Equal(2.0, Run(
 			"local count = 0 " +
 			"local function tick() count = count + 1 end " +
 			"tick() tick() " +
-			"return count")).Value);
+			"return count").Number());
 	}
 
 	[Fact]
 	public void AssignmentInsideATwiceNestedFunction_UpdatesTheOutermostLocal()
 	{
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(Run(
+		Assert.Equal(2.0, Run(
 			"local n = 0 " +
 			"local function outer() " +
 			"  local function inner() n = n + 1 end " +
 			"  inner() inner() " +
 			"end " +
 			"outer() " +
-			"return n")).Value);
+			"return n").Number());
 	}
 
 	[Fact]
@@ -75,8 +75,8 @@ public class LocalByDefaultTests
 			"local function tick() local count = 5 count = count + 1 return count end " +
 			"return tick(), count");
 
-		Assert.Equal(6.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(6.0, result[0].Number());
+		Assert.Equal(0.0, result[1].Number());
 	}
 
 	[Fact]
@@ -85,6 +85,6 @@ public class LocalByDefaultTests
 		var state = CreateState();
 		state.Execute("function helper() return 1 end");
 
-		Assert.Same(LuaNil.Instance, state.Globals.Get("helper"));
+		Assert.Equal(LuaValue.Nil, state.Globals.Get("helper"));
 	}
 }

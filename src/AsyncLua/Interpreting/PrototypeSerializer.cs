@@ -249,22 +249,25 @@ namespace AsyncLua.Interpreting
 
 		private static void WriteValue(BinaryWriter writer, LuaValue value)
 		{
-			switch (value)
+			switch (value.Type)
 			{
-				case LuaNil:
+				case LuaType.Nil:
 					writer.Write((byte)0);
 					break;
-				case LuaBoolean b:
+				case LuaType.Boolean:
+					value.TryGetBoolean(out var b);
 					writer.Write((byte)1);
-					writer.Write(b.Value);
+					writer.Write(b);
 					break;
-				case LuaNumber n:
+				case LuaType.Number:
+					value.TryGetNumber(out var n);
 					writer.Write((byte)2);
-					writer.Write(n.Value);
+					writer.Write(n);
 					break;
-				case LuaString s:
+				case LuaType.String:
+					value.TryGetString(out var s);
 					writer.Write((byte)3);
-					WriteString(writer, s.Value);
+					WriteString(writer, s);
 					break;
 				default:
 					throw new InvalidOperationException($"Cannot serialize constant of type {value.TypeName}.");
@@ -276,13 +279,13 @@ namespace AsyncLua.Interpreting
 			byte tag = reader.ReadByte();
 			switch (tag)
 			{
-				case 0: return LuaNil.Instance;
-				case 1: return LuaBoolean.FromBoolean(reader.ReadBoolean());
-				case 2: return new LuaNumber(reader.ReadDouble());
+				case 0: return LuaValue.Nil;
+				case 1: return LuaValue.FromBoolean(reader.ReadBoolean());
+				case 2: return new LuaValue(reader.ReadDouble());
 				case 3:
 					{
 						string s = ReadString(reader);
-						return new LuaString(s);
+						return new LuaValue(s);
 					}
 				default:
 					throw new InvalidDataException($"Unknown constant type tag: {tag}.");

@@ -34,7 +34,7 @@ public class ParserExpressionTests
 	{
 		var expr = ParseExpression("nil");
 		var literal = Assert.IsType<LiteralNode>(expr);
-		Assert.IsType<LuaNil>(literal.Literal);
+		literal.Literal.IsNilValue();
 	}
 
 	[Fact]
@@ -42,8 +42,8 @@ public class ParserExpressionTests
 	{
 		var expr = ParseExpression("true");
 		var literal = Assert.IsType<LiteralNode>(expr);
-		Assert.IsType<LuaBoolean>(literal.Literal);
-		Assert.True(((LuaBoolean)literal.Literal).Value);
+		literal.Literal.Bool();
+		Assert.True(literal.Literal.Bool());
 	}
 
 	[Fact]
@@ -51,8 +51,8 @@ public class ParserExpressionTests
 	{
 		var expr = ParseExpression("false");
 		var literal = Assert.IsType<LiteralNode>(expr);
-		Assert.IsType<LuaBoolean>(literal.Literal);
-		Assert.False(((LuaBoolean)literal.Literal).Value);
+		literal.Literal.Bool();
+		Assert.False(literal.Literal.Bool());
 	}
 
 	[Fact]
@@ -60,8 +60,8 @@ public class ParserExpressionTests
 	{
 		var expr = ParseExpression("42");
 		var literal = Assert.IsType<LiteralNode>(expr);
-		Assert.IsType<LuaNumber>(literal.Literal);
-		Assert.Equal(42.0, ((LuaNumber)literal.Literal).Value);
+		literal.Literal.Number();
+		Assert.Equal(42.0, literal.Literal.Number());
 	}
 
 	[Fact]
@@ -69,7 +69,7 @@ public class ParserExpressionTests
 	{
 		var expr = ParseExpression("3.14");
 		var literal = Assert.IsType<LiteralNode>(expr);
-		Assert.Equal(3.14, ((LuaNumber)literal.Literal).Value);
+		Assert.Equal(3.14, literal.Literal.Number());
 	}
 
 	[Fact]
@@ -77,7 +77,7 @@ public class ParserExpressionTests
 	{
 		var expr = ParseExpression("1.5e-2");
 		var literal = Assert.IsType<LiteralNode>(expr);
-		Assert.Equal(0.015, ((LuaNumber)literal.Literal).Value);
+		Assert.Equal(0.015, literal.Literal.Number());
 	}
 
 	[Fact]
@@ -85,8 +85,8 @@ public class ParserExpressionTests
 	{
 		var expr = ParseExpression("\"hello\"");
 		var literal = Assert.IsType<LiteralNode>(expr);
-		Assert.IsType<LuaString>(literal.Literal);
-		Assert.Equal("hello", ((LuaString)literal.Literal).Value);
+		literal.Literal.Str();
+		Assert.Equal("hello", literal.Literal.Str());
 	}
 
 	[Fact]
@@ -94,7 +94,7 @@ public class ParserExpressionTests
 	{
 		var expr = ParseExpression("'world'");
 		var literal = Assert.IsType<LiteralNode>(expr);
-		Assert.Equal("world", ((LuaString)literal.Literal).Value);
+		Assert.Equal("world", literal.Literal.Str());
 	}
 
 	[Fact]
@@ -102,7 +102,7 @@ public class ParserExpressionTests
 	{
 		var expr = ParseExpression("[[raw text]]");
 		var literal = Assert.IsType<LiteralNode>(expr);
-		Assert.Equal("raw text", ((LuaString)literal.Literal).Value);
+		Assert.Equal("raw text", literal.Literal.Str());
 	}
 
 	// ── Identifiers ──────────────────────────────────────────────────
@@ -142,7 +142,7 @@ public class ParserExpressionTests
 		var expr = ParseExpression("(42)");
 		var paren = Assert.IsType<ParenthesizedExpressionNode>(expr);
 		var literal = Assert.IsType<LiteralNode>(paren.Expression);
-		Assert.Equal(42.0, ((LuaNumber)literal.Literal).Value);
+		Assert.Equal(42.0, literal.Literal.Number());
 	}
 
 	[Fact]
@@ -152,8 +152,8 @@ public class ParserExpressionTests
 		var outerParen = Assert.IsType<ParenthesizedExpressionNode>(outer);
 		var innerParen = Assert.IsType<ParenthesizedExpressionNode>(outerParen.Expression);
 		var literal = Assert.IsType<LiteralNode>(innerParen.Expression);
-		Assert.IsType<LuaBoolean>(literal.Literal);
-		Assert.True(((LuaBoolean)literal.Literal).Value);
+		literal.Literal.Bool();
+		Assert.True(literal.Literal.Bool());
 	}
 
 	// ── Unary operators ──────────────────────────────────────────────
@@ -165,7 +165,7 @@ public class ParserExpressionTests
 		var unary = Assert.IsType<UnaryOperatorNode>(expr);
 		Assert.Equal(UnaryOperatorType.Minus, unary.Type);
 		var literal = Assert.IsType<LiteralNode>(unary.Operand);
-		Assert.Equal(42.0, ((LuaNumber)literal.Literal).Value);
+		Assert.Equal(42.0, literal.Literal.Number());
 	}
 
 	[Fact]
@@ -192,7 +192,7 @@ public class ParserExpressionTests
 		Assert.Equal(UnaryOperatorType.Minus, outer.Type);
 		var inner = Assert.IsType<UnaryOperatorNode>(outer.Operand);
 		Assert.Equal(UnaryOperatorType.Minus, inner.Type);
-		Assert.Equal(5.0, ((LuaNumber)((LiteralNode)inner.Operand).Literal).Value);
+		Assert.Equal(5.0, ((LiteralNode)inner.Operand).Literal.Number());
 	}
 
 	// ── Binary operators (arithmetic) ────────────────────────────────
@@ -203,8 +203,8 @@ public class ParserExpressionTests
 		var expr = ParseExpression("1 + 2");
 		var bin = Assert.IsType<BinaryOperatorNode>(expr);
 		Assert.Equal(BinaryOperatorType.Add, bin.Operator);
-		Assert.Equal(1.0, ((LuaNumber)((LiteralNode)bin.Left).Literal).Value);
-		Assert.Equal(2.0, ((LuaNumber)((LiteralNode)bin.Right).Literal).Value);
+		Assert.Equal(1.0, ((LiteralNode)bin.Left).Literal.Number());
+		Assert.Equal(2.0, ((LiteralNode)bin.Right).Literal.Number());
 	}
 
 	[Fact]
@@ -372,7 +372,7 @@ public class ParserExpressionTests
 		var bin = Assert.IsType<BinaryOperatorNode>(expr);
 		Assert.Equal(BinaryOperatorType.Concatenate, bin.Operator);
 		var left = Assert.IsType<LiteralNode>(bin.Left);
-		Assert.Equal("a", ((LuaString)left.Literal).Value);
+		Assert.Equal("a", left.Literal.Str());
 		var right = Assert.IsType<BinaryOperatorNode>(bin.Right);
 		Assert.Equal(BinaryOperatorType.Concatenate, right.Operator);
 	}

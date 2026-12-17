@@ -17,16 +17,16 @@ public class LibrarySystemTests
 		state.LoadDefaultLibraries();
 
 		// Global functions
-		Assert.NotEqual(LuaNil.Instance, state.GetGlobal("print"));
-		Assert.NotEqual(LuaNil.Instance, state.GetGlobal("type"));
-		Assert.NotEqual(LuaNil.Instance, state.GetGlobal("tostring"));
-		Assert.NotEqual(LuaNil.Instance, state.GetGlobal("tonumber"));
-		Assert.NotEqual(LuaNil.Instance, state.GetGlobal("error"));
-		Assert.NotEqual(LuaNil.Instance, state.GetGlobal("assert"));
-		Assert.NotEqual(LuaNil.Instance, state.GetGlobal("ipairs"));
-		Assert.NotEqual(LuaNil.Instance, state.GetGlobal("pairs"));
-		Assert.NotEqual(LuaNil.Instance, state.GetGlobal("next"));
-		Assert.NotEqual(LuaNil.Instance, state.GetGlobal("select"));
+		Assert.NotEqual(LuaValue.Nil, state.GetGlobal("print"));
+		Assert.NotEqual(LuaValue.Nil, state.GetGlobal("type"));
+		Assert.NotEqual(LuaValue.Nil, state.GetGlobal("tostring"));
+		Assert.NotEqual(LuaValue.Nil, state.GetGlobal("tonumber"));
+		Assert.NotEqual(LuaValue.Nil, state.GetGlobal("error"));
+		Assert.NotEqual(LuaValue.Nil, state.GetGlobal("assert"));
+		Assert.NotEqual(LuaValue.Nil, state.GetGlobal("ipairs"));
+		Assert.NotEqual(LuaValue.Nil, state.GetGlobal("pairs"));
+		Assert.NotEqual(LuaValue.Nil, state.GetGlobal("next"));
+		Assert.NotEqual(LuaValue.Nil, state.GetGlobal("select"));
 	}
 
 	[Fact]
@@ -35,7 +35,7 @@ public class LibrarySystemTests
 		var state = new LuaState();
 		state.LoadDefaultLibraries();
 		var math = state.GetGlobal("math");
-		Assert.IsType<LuaTable>(math);
+		math.Table();
 	}
 
 	[Fact]
@@ -44,7 +44,7 @@ public class LibrarySystemTests
 		var state = new LuaState();
 		state.LoadDefaultLibraries();
 		var str = state.GetGlobal("string");
-		Assert.IsType<LuaTable>(str);
+		str.Table();
 	}
 
 	[Fact]
@@ -53,7 +53,7 @@ public class LibrarySystemTests
 		var state = new LuaState();
 		state.LoadDefaultLibraries();
 		var table = state.GetGlobal("table");
-		Assert.IsType<LuaTable>(table);
+		table.Table();
 	}
 
 	[Fact]
@@ -62,7 +62,7 @@ public class LibrarySystemTests
 		var state = new LuaState();
 		state.LoadDefaultLibraries();
 		var coroutine = state.GetGlobal("coroutine");
-		Assert.IsType<LuaTable>(coroutine);
+		coroutine.Table();
 	}
 
 	[Fact]
@@ -71,7 +71,7 @@ public class LibrarySystemTests
 		var state = new LuaState();
 		// Only _G should exist.
 		var print = state.GetGlobal("print");
-		Assert.IsType<LuaNil>(print);
+		print.IsNilValue();
 	}
 
 	// ── Fluent chaining ────────────────────────────────────────────
@@ -90,8 +90,8 @@ public class LibrarySystemTests
 		var state = new LuaState()
 			.LoadLibrary(new MathLibrary())
 			.LoadLibrary(new StringLibrary());
-		Assert.IsType<LuaTable>(state.GetGlobal("math"));
-		Assert.IsType<LuaTable>(state.GetGlobal("string"));
+		state.GetGlobal("math").Table();
+		state.GetGlobal("string").Table();
 	}
 
 	// ── Custom library ─────────────────────────────────────────────
@@ -101,10 +101,10 @@ public class LibrarySystemTests
 		public override string Namespace => "testlib";
 		protected override void PopulateTable(LuaState state, LuaTable table)
 		{
-			table.Set(new LuaString("greet"), new LuaCallbackFunction(
-				(ctx, args) => new LuaTuple(new LuaString("Hello, " + args[0])),
+			table.Set(new LuaValue("greet"), new LuaCallbackFunction(
+				(ctx, args) => [new LuaValue("Hello, " + args[0])],
 				"testlib.greet"));
-			table.Set(new LuaString("answer"), new LuaNumber(42));
+			table.Set(new LuaValue("answer"), new LuaValue(42));
 		}
 	}
 
@@ -114,8 +114,8 @@ public class LibrarySystemTests
 		var state = new LuaState();
 		state.LoadLibrary(new TestLibrary());
 		var result = state.Execute("return testlib.greet('World'), testlib.answer");
-		Assert.Equal("Hello, World", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal("Hello, World", result[0].Str());
+		Assert.Equal(42.0, result[1].Number());
 	}
 
 	private sealed class GlobalTestLibrary : LuaGlobalBaseLibrary
@@ -123,7 +123,7 @@ public class LibrarySystemTests
 		protected override void PopulateTable(LuaState state, LuaTable table)
 		{
 			state.SetGlobal("myVersion", new LuaCallbackFunction(
-				(ctx, args) => new LuaTuple(new LuaString("1.0")), "myVersion"));
+				(ctx, args) => [new LuaValue("1.0")], "myVersion"));
 		}
 	}
 
@@ -133,6 +133,6 @@ public class LibrarySystemTests
 		var state = new LuaState();
 		state.LoadLibrary(new GlobalTestLibrary());
 		var result = state.Execute("return myVersion()");
-		Assert.Equal("1.0", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("1.0", result.FirstValue().Str());
 	}
 }

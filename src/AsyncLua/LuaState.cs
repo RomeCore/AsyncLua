@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Concurrent;
 using System.Threading;
 using System.Threading.Tasks;
 using AsyncLua.Compiling;
@@ -50,10 +49,16 @@ namespace AsyncLua
 		/// </summary>
 		public LuaTable Globals { get; }
 
+		private static readonly int TypeCount = Enum.GetValues(typeof(LuaType)).Length;
+
 		/// <summary>
-		/// Gets a dictionary mapping Lua types to their corresponding default metatables.
+		/// Gets the per-type default metatables indexed by the numeric value of <see cref="LuaType"/>.
 		/// </summary>
-		public ConcurrentDictionary<LuaType, LuaTable> TypeMetatables { get; } = [];
+		/// <remarks>
+		/// A plain reference array: entries are read and replaced atomically, and a missing entry is
+		/// simply <see langword="null"/>.
+		/// </remarks>
+		public LuaTable?[] TypeMetatables { get; } = new LuaTable?[TypeCount];
 
 		/// <summary>
 		/// Gets or sets the default print function for all Lua states.
@@ -85,7 +90,7 @@ namespace AsyncLua
 
 			Globals = new LuaTable();
 			// Standard Lua: _G references the global table itself.
-			Globals.Set(new LuaString("_G"), Globals);
+			Globals.Set(new LuaValue("_G"), Globals);
 		}
 
 		/// <summary>
@@ -101,7 +106,7 @@ namespace AsyncLua
 
 			Globals = globals?.DeepClone() ?? new LuaTable();
 			// Standard Lua: _G references the global table itself.
-			Globals.Set(new LuaString("_G"), Globals);
+			Globals.Set(new LuaValue("_G"), Globals);
 		}
 
 		/// <summary>
@@ -141,8 +146,6 @@ namespace AsyncLua
 		{
 			if (name is null)
 				throw new ArgumentNullException(nameof(name));
-			if (value is null)
-				throw new ArgumentNullException(nameof(value));
 
 			var table = Globals;
 
@@ -252,11 +255,11 @@ namespace AsyncLua
 		/// <param name="code">The Lua source code to execute.</param>
 		/// <param name="sourceName">Optional source name for debugging (e.g., file name).</param>
 		/// <param name="editContext">Optional action to modify the calling context before execution.</param>
-		/// <returns>A <see cref="LuaTuple"/> containing all return values from the chunk.</returns>
+		/// <returns>The return values from the chunk.</returns>
 		/// <exception cref="ArgumentNullException">
 		/// Thrown if <paramref name="code"/> is <see langword="null"/>.
 		/// </exception>
-		public LuaTuple Execute(string code, string? sourceName = null, Action<LuaCallingContext>? editContext = null, CancellationToken cancellationToken = default)
+		public LuaValue[] Execute(string code, string? sourceName = null, Action<LuaCallingContext>? editContext = null, CancellationToken cancellationToken = default)
 		{
 			if (code is null)
 				throw new ArgumentNullException(nameof(code));
@@ -276,12 +279,12 @@ namespace AsyncLua
 		/// <param name="sourceName">Optional source name for debugging (e.g., file name).</param>
 		/// <param name="editContext">Optional action to modify the calling context before execution.</param>
 		/// <returns>
-		/// A task that resolves to a <see cref="LuaTuple"/> containing all return values from the chunk.
+		/// A task that resolves to the return values from the chunk.
 		/// </returns>
 		/// <exception cref="ArgumentNullException">
 		/// Thrown if <paramref name="code"/> is <see langword="null"/>.
 		/// </exception>
-		public Task<LuaTuple> ExecuteAsync(string code, string? sourceName = null, Action<LuaCallingContext>? editContext = null, CancellationToken cancellationToken = default)
+		public Task<LuaValue[]> ExecuteAsync(string code, string? sourceName = null, Action<LuaCallingContext>? editContext = null, CancellationToken cancellationToken = default)
 		{
 			if (code is null)
 				throw new ArgumentNullException(nameof(code));

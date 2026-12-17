@@ -34,7 +34,7 @@ public class ArithmeticInterpreterTests
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
 		// R[0] = R[1] (nil), returns R[0] = nil
-		Assert.IsType<LuaNil>(result.First);
+		result.FirstValue().IsNilValue();
 	}
 
 	[Fact]
@@ -45,11 +45,11 @@ public class ArithmeticInterpreterTests
 		{
 			new Instruction(OpCode.MOVE, a: 0, b: 0, c: 0, flags: OpFlags.KB),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaNumber(42) });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue(42) });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		var num = Assert.IsType<LuaNumber>(result.First);
-		Assert.Equal(42.0, num.Value);
+		var num = result.FirstValue().Number();
+		Assert.Equal(42.0, num);
 	}
 
 	// ── Arithmetic ────────────────────────────────────────────────────
@@ -62,11 +62,11 @@ public class ArithmeticInterpreterTests
 		{
 			new Instruction(OpCode.ADD, a: 0, b: 0, c: 1, flags: OpFlags.KB | OpFlags.KC),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaNumber(10), new LuaNumber(32) });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue(10), new LuaValue(32) });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		var num = Assert.IsType<LuaNumber>(result.First);
-		Assert.Equal(42.0, num.Value);
+		var num = result.FirstValue().Number();
+		Assert.Equal(42.0, num);
 	}
 
 	[Fact]
@@ -77,11 +77,11 @@ public class ArithmeticInterpreterTests
 		{
 			new Instruction(OpCode.SUB, a: 0, b: 0, c: 1, flags: OpFlags.KB | OpFlags.KC),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaNumber(100), new LuaNumber(58) });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue(100), new LuaValue(58) });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		var num = Assert.IsType<LuaNumber>(result.First);
-		Assert.Equal(42.0, num.Value);
+		var num = result.FirstValue().Number();
+		Assert.Equal(42.0, num);
 	}
 
 	[Fact]
@@ -92,11 +92,11 @@ public class ArithmeticInterpreterTests
 		{
 			new Instruction(OpCode.MUL, a: 0, b: 0, c: 1, flags: OpFlags.KB | OpFlags.KC),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaNumber(6), new LuaNumber(7) });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue(6), new LuaValue(7) });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		var num = Assert.IsType<LuaNumber>(result.First);
-		Assert.Equal(42.0, num.Value);
+		var num = result.FirstValue().Number();
+		Assert.Equal(42.0, num);
 	}
 
 	[Fact]
@@ -107,11 +107,11 @@ public class ArithmeticInterpreterTests
 		{
 			new Instruction(OpCode.DIV, a: 0, b: 0, c: 1, flags: OpFlags.KB | OpFlags.KC),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaNumber(84), new LuaNumber(2) });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue(84), new LuaValue(2) });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		var num = Assert.IsType<LuaNumber>(result.First);
-		Assert.Equal(42.0, num.Value);
+		var num = result.FirstValue().Number();
+		Assert.Equal(42.0, num);
 	}
 
 	[Fact]
@@ -122,11 +122,11 @@ public class ArithmeticInterpreterTests
 		{
 			new Instruction(OpCode.IDIV, a: 0, b: 0, c: 1, flags: OpFlags.KB | OpFlags.KC),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaNumber(85), new LuaNumber(2) });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue(85), new LuaValue(2) });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		var num = Assert.IsType<LuaNumber>(result.First);
-		Assert.Equal(42.0, num.Value);
+		var num = result.FirstValue().Number();
+		Assert.Equal(42.0, num);
 	}
 
 	[Fact]
@@ -137,11 +137,11 @@ public class ArithmeticInterpreterTests
 		{
 			new Instruction(OpCode.IDIV, a: 0, b: 0, c: 1, flags: OpFlags.KB | OpFlags.KC),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaNumber(-85), new LuaNumber(2) });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue(-85), new LuaValue(2) });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		var num = Assert.IsType<LuaNumber>(result.First);
-		Assert.Equal(-43.0, num.Value);
+		var num = result.FirstValue().Number();
+		Assert.Equal(-43.0, num);
 	}
 
 	// ── Multi-instruction function ────────────────────────────────────
@@ -171,15 +171,15 @@ public class ArithmeticInterpreterTests
             new Instruction(OpCode.RETURN, a: 2, b: 1, c: 0, flags: OpFlags.None),
 		}, maxRegSize: 3, constants: new LuaValue[]
 		{
-			new LuaNumber(10),  // K[0]
-            new LuaNumber(5),   // K[1]
-            new LuaNumber(3),   // K[2]
-            new LuaNumber(2),   // K[3]
+			new LuaValue(10),  // K[0]
+            new LuaValue(5),   // K[1]
+            new LuaValue(3),   // K[2]
+            new LuaValue(2),   // K[3]
         });
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		var num = Assert.IsType<LuaNumber>(result.First);
-		Assert.Equal(43.0, num.Value);
+		var num = result.FirstValue().Number();
+		Assert.Equal(43.0, num);
 	}
 
 	// ── Error cases ────────────────────────────────────────────────────
@@ -192,7 +192,7 @@ public class ArithmeticInterpreterTests
 		{
 			new Instruction(OpCode.ADD, a: 0, b: 0, c: 1, flags: OpFlags.KB | OpFlags.KC),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaNumber(10), new LuaString("hello") });
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue(10), new LuaValue("hello") });
 
 		Assert.Throws<LuaRuntimeException>(() => AsyncLuaInterpreter.Call(proto, Context()));
 	}
@@ -206,6 +206,6 @@ public class ArithmeticInterpreterTests
 		}, maxRegSize: 1);
 
 		var result = AsyncLuaInterpreter.Call(proto, Context());
-		Assert.IsType<LuaNil>(result.First);
+		result.FirstValue().IsNilValue();
 	}
 }

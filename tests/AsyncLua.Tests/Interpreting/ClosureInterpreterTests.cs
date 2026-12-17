@@ -34,7 +34,7 @@ public class ClosureInterpreterTests
             new Instruction(OpCode.GETUPVAL, a: 0, b: 0, c: 0, flags: OpFlags.None),   // R[0] = U[0]
             new Instruction(OpCode.ADD, a: 0, b: 0, c: 0, flags: OpFlags.None | OpFlags.KC), // R[0] = R[0] + 1
             new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaNumber(1) },
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue(1) },
 		upvalueDescriptions: new[] { new UpvalueDescription(registerIndex: 1, isLocal: true) });
 
 		// Outer function: local n = 10; return function() return n + 1 end
@@ -46,16 +46,16 @@ public class ClosureInterpreterTests
             new Instruction(OpCode.CLOSURE, a: 0, b: 0, c: 0, flags: OpFlags.None),
             // return closure
             new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 2, constants: new LuaValue[] { new LuaNumber(10) },
+		}, maxRegSize: 2, constants: new LuaValue[] { new LuaValue(10) },
 		innerPrototypes: new[] { innerProto });
 
 		// Execute outer, get closure.
 		var closure = AsyncLuaInterpreter.Call(outerProto, Context());
-		var func = Assert.IsType<LuaNativeFunction>(closure.First);
+		var func = Assert.IsType<LuaNativeFunction>(closure.FirstValue().Function());
 
 		// Verify upvalue was captured.
 		Assert.Single(func.Upvalues);
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(func.Upvalues[0].Value).Value);
+		Assert.Equal(10.0, func.Upvalues[0].Value.Number());
 
 		// Now call the closure: it should return 11.
 		// Load closure into R[0], call it.
@@ -67,7 +67,7 @@ public class ClosureInterpreterTests
 		}, maxRegSize: 1, constants: new LuaValue[] { func });
 
 		var result = AsyncLuaInterpreter.Call(callProto, Context());
-		Assert.Equal(11.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(11.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -105,13 +105,13 @@ public class ClosureInterpreterTests
             // R[0] = R[4] + R[5] = 10 + 99 = 109
             new Instruction(OpCode.ADD, a: 0, b: 4, c: 5, flags: OpFlags.None),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 6, constants: new LuaValue[] { new LuaNumber(10), new LuaNumber(99) },
+		}, maxRegSize: 6, constants: new LuaValue[] { new LuaValue(10), new LuaValue(99) },
 		innerPrototypes: new[] { innerProto });
 
 		var result = AsyncLuaInterpreter.Call(outerProto, Context());
 		// Both closures share the same upvalue: when R[1] becomes 99, both see 99.
 		// f1() = 99, f2() = 99, 99+99 = 198.
-		Assert.Equal(198.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(198.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -129,7 +129,7 @@ public class ClosureInterpreterTests
             // return U[0]
             new Instruction(OpCode.GETUPVAL, a: 0, b: 0, c: 0, flags: OpFlags.None),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 1, constants: new LuaValue[] { new LuaNumber(1) },
+		}, maxRegSize: 1, constants: new LuaValue[] { new LuaValue(1) },
 		upvalueDescriptions: new[] { new UpvalueDescription(registerIndex: 1, isLocal: true) });
 
 		// Outer: create closure, call it twice.
@@ -152,10 +152,10 @@ public class ClosureInterpreterTests
             // R[0] = R[4] + R[2] = 1 + 2 = 3
             new Instruction(OpCode.ADD, a: 0, b: 4, c: 2, flags: OpFlags.None),
 			new Instruction(OpCode.RETURN, a: 0, b: 1, c: 0, flags: OpFlags.None),
-		}, maxRegSize: 5, constants: new LuaValue[] { new LuaNumber(0) },
+		}, maxRegSize: 5, constants: new LuaValue[] { new LuaValue(0) },
 		innerPrototypes: new[] { innerProto });
 
 		var result = AsyncLuaInterpreter.Call(outerProto, Context());
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(3.0, result.FirstValue().Number());
 	}
 }

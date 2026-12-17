@@ -13,7 +13,7 @@ state.SetGlobal("tick", new LuaCallbackFunction(
 		if (args.Length > 0)
 			args[0].TryToNumber(out iteration);
 		Console.WriteLine($"Iteration: {iteration}  at {stopwatch.Elapsed.TotalSeconds:F2} s");
-		return new LuaTuple(new LuaNumber(stopwatch.Elapsed.TotalSeconds));
+		return [new LuaValue(stopwatch.Elapsed.TotalSeconds)];
 	}, "tick"));
 
 await state.ExecuteAsync("""

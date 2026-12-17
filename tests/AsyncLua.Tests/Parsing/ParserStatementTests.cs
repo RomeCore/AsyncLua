@@ -32,7 +32,7 @@ public class ParserStatementTests
 		Assert.IsType<IdentifierNode>(stmt.Targets[0]);
 		Assert.Equal("x", ((IdentifierNode)stmt.Targets[0]).Name);
 		Assert.Single(stmt.Values);
-		Assert.Equal(42.0, ((LuaNumber)((LiteralNode)stmt.Values[0]).Literal).Value);
+		Assert.Equal(42.0, ((LiteralNode)stmt.Values[0]).Literal.Number());
 	}
 
 	[Fact]
@@ -52,7 +52,7 @@ public class ParserStatementTests
 		var target = Assert.IsType<IndexNode>(stmt.Targets[0]);
 		Assert.IsType<IdentifierNode>(target.Target);
 		Assert.Equal("t", ((IdentifierNode)target.Target).Name);
-		Assert.Equal("x", ((LuaString)((LiteralNode)target.Index).Literal).Value);
+		Assert.Equal("x", ((LiteralNode)target.Index).Literal.Str());
 	}
 
 	[Fact]
@@ -60,7 +60,7 @@ public class ParserStatementTests
 	{
 		var stmt = ParseStatement<AssignmentNode>("t[1] = 10");
 		var target = Assert.IsType<IndexNode>(stmt.Targets[0]);
-		Assert.Equal(1.0, ((LuaNumber)((LiteralNode)target.Index).Literal).Value);
+		Assert.Equal(1.0, ((LiteralNode)target.Index).Literal.Number());
 	}
 
 	// ── Local declaration ────────────────────────────────────────────

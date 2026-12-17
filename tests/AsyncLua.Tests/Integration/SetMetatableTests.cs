@@ -12,7 +12,7 @@ public class SetMetatableTests
 {
 	private static LuaState CreateState() => new LuaState().LoadDefaultLibraries();
 
-	private static bool Truth(LuaTuple tuple) => Assert.IsType<LuaBoolean>(tuple[0]).Value;
+	private static bool Truth(LuaValue[] tuple) => tuple[0].Bool();
 
 	[Fact]
 	public void SetMetatable_OnFreshTable_Succeeds()
@@ -23,8 +23,8 @@ public class SetMetatableTests
 			return type(t), getmetatable(t) ~= nil
 			""");
 
-		Assert.Equal("table", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.True(Truth(new LuaTuple(result[1])));
+		Assert.Equal("table", result[0].Str());
+		Assert.True(Truth([result[1]]));
 	}
 
 	[Fact]
@@ -52,7 +52,7 @@ public class SetMetatableTests
 			return t.anything
 			""");
 
-		Assert.Equal(42, (int)Assert.IsType<LuaNumber>(result[0]).Value);
+		Assert.Equal(42, (int)result[0].Number());
 	}
 
 	[Fact]
@@ -67,8 +67,8 @@ public class SetMetatableTests
 			return before, t.anything
 			""");
 
-		Assert.Equal(42, (int)Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.IsType<LuaNil>(result[1]);
+		Assert.Equal(42, (int)result[0].Number());
+		result[1].IsNilValue();
 	}
 
 	[Fact]
@@ -80,7 +80,7 @@ public class SetMetatableTests
 			return t.hi
 			""");
 
-		Assert.Equal("hi!", Assert.IsType<LuaString>(result[0]).Value);
+		Assert.Equal("hi!", result[0].Str());
 	}
 
 	[Fact]
@@ -93,7 +93,7 @@ public class SetMetatableTests
 			return t.inherited
 			""");
 
-		Assert.Equal("base", Assert.IsType<LuaString>(result[0]).Value);
+		Assert.Equal("base", result[0].Str());
 	}
 
 	[Fact]
@@ -107,8 +107,8 @@ public class SetMetatableTests
 			return seen, rawget(t, "x")
 			""");
 
-		Assert.Equal("x=1", Assert.IsType<LuaString>(result[0]).Value);
-		Assert.IsType<LuaNil>(result[1]);
+		Assert.Equal("x=1", result[0].Str());
+		result[1].IsNilValue();
 	}
 
 	[Fact]
@@ -120,7 +120,7 @@ public class SetMetatableTests
 			return #t
 			""");
 
-		Assert.Equal(7, (int)Assert.IsType<LuaNumber>(result[0]).Value);
+		Assert.Equal(7, (int)result[0].Number());
 	}
 
 	[Fact]
@@ -132,7 +132,7 @@ public class SetMetatableTests
 			return t(21)
 			""");
 
-		Assert.Equal(42, (int)Assert.IsType<LuaNumber>(result[0]).Value);
+		Assert.Equal(42, (int)result[0].Number());
 	}
 
 	[Fact]
@@ -144,7 +144,7 @@ public class SetMetatableTests
 			return tostring(t)
 			""");
 
-		Assert.Equal("OBJ", Assert.IsType<LuaString>(result[0]).Value);
+		Assert.Equal("OBJ", result[0].Str());
 	}
 
 	[Fact]
@@ -170,7 +170,7 @@ public class SetMetatableTests
 			return t .. "x"
 			""");
 
-		Assert.Equal("CC", Assert.IsType<LuaString>(result[0]).Value);
+		Assert.Equal("CC", result[0].Str());
 	}
 
 	// ── Removing and protecting ─────────────────────────────────────
@@ -186,9 +186,9 @@ public class SetMetatableTests
 			return before, t.anything, getmetatable(t)
 			""");
 
-		Assert.Equal(42, (int)Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.IsType<LuaNil>(result[1]);
-		Assert.IsType<LuaNil>(result[2]);
+		Assert.Equal(42, (int)result[0].Number());
+		result[1].IsNilValue();
+		result[2].IsNilValue();
 	}
 
 	[Fact]
@@ -201,9 +201,9 @@ public class SetMetatableTests
 			return ok, err, getmetatable(t)
 			""");
 
-		Assert.False(Truth(new LuaTuple(result[0])));
-		Assert.Contains("protected metatable", Assert.IsType<LuaString>(result[1]).Value);
-		Assert.Equal("locked", Assert.IsType<LuaString>(result[2]).Value);
+		Assert.False(Truth([result[0]]));
+		Assert.Contains("protected metatable", result[1].Str());
+		Assert.Equal("locked", result[2].Str());
 	}
 
 	[Fact]
@@ -215,8 +215,8 @@ public class SetMetatableTests
 			return ok, err
 			""");
 
-		Assert.False(Truth(new LuaTuple(result[0])));
-		Assert.Contains("table expected", Assert.IsType<LuaString>(result[1]).Value);
+		Assert.False(Truth([result[0]]));
+		Assert.Contains("table expected", result[1].Str());
 	}
 
 	// ── The idiom this unblocks ─────────────────────────────────────
@@ -243,6 +243,6 @@ public class SetMetatableTests
 			return a.balance
 			""");
 
-		Assert.Equal(16, (int)Assert.IsType<LuaNumber>(result[0]).Value);
+		Assert.Equal(16, (int)result[0].Number());
 	}
 }

@@ -21,7 +21,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.pi");
-		Assert.Equal(Math.PI, Assert.IsType<LuaNumber>(result.First).Value, 1e-15);
+		Assert.Equal(Math.PI, result.FirstValue().Number(), 1e-15);
 	}
 
 	[Fact]
@@ -29,7 +29,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.huge");
-		Assert.Equal(double.PositiveInfinity, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(double.PositiveInfinity, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -37,7 +37,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.maxinteger");
-		Assert.Equal((double)long.MaxValue, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal((double)long.MaxValue, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -45,7 +45,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.mininteger");
-		Assert.Equal((double)long.MinValue, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal((double)long.MinValue, result.FirstValue().Number());
 	}
 
 	// ── Rounding ───────────────────────────────────────────────────
@@ -55,8 +55,8 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.floor(3.7), math.floor(-3.7)");
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(-4.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(3.0, result[0].Number());
+		Assert.Equal(-4.0, result[1].Number());
 	}
 
 	[Fact]
@@ -64,7 +64,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.floor(42)");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -72,8 +72,8 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.ceil(3.2), math.ceil(-3.2)");
-		Assert.Equal(4.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(-3.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(4.0, result[0].Number());
+		Assert.Equal(-3.0, result[1].Number());
 	}
 
 	[Fact]
@@ -81,7 +81,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.ceil(42)");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	// ── Absolute value ─────────────────────────────────────────────
@@ -91,7 +91,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.abs(42)");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -99,7 +99,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.abs(-42)");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -107,7 +107,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.abs(0)");
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(0.0, result.FirstValue().Number());
 	}
 
 	// ── Square root ────────────────────────────────────────────────
@@ -117,7 +117,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.sqrt(144)");
-		Assert.Equal(12.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(12.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -125,7 +125,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.sqrt(0)");
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(0.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -133,7 +133,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.sqrt(1)");
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(1.0, result.FirstValue().Number());
 	}
 
 	// ── Trigonometric ──────────────────────────────────────────────
@@ -143,7 +143,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.sin(math.pi / 2)");
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result.First).Value, 1e-15);
+		Assert.Equal(1.0, result.FirstValue().Number(), 1e-15);
 	}
 
 	[Fact]
@@ -151,7 +151,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.cos(math.pi)");
-		Assert.Equal(-1.0, Assert.IsType<LuaNumber>(result.First).Value, 1e-15);
+		Assert.Equal(-1.0, result.FirstValue().Number(), 1e-15);
 	}
 
 	[Fact]
@@ -159,7 +159,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.tan(0)");
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result.First).Value, 1e-15);
+		Assert.Equal(0.0, result.FirstValue().Number(), 1e-15);
 	}
 
 	[Fact]
@@ -167,7 +167,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.asin(1)");
-		Assert.Equal(Math.PI / 2, Assert.IsType<LuaNumber>(result.First).Value, 1e-10);
+		Assert.Equal(Math.PI / 2, result.FirstValue().Number(), 1e-10);
 	}
 
 	[Fact]
@@ -175,7 +175,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.acos(1)");
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result.First).Value, 1e-10);
+		Assert.Equal(0.0, result.FirstValue().Number(), 1e-10);
 	}
 
 	[Fact]
@@ -183,7 +183,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.atan(1)");
-		Assert.Equal(Math.PI / 4, Assert.IsType<LuaNumber>(result.First).Value, 1e-10);
+		Assert.Equal(Math.PI / 4, result.FirstValue().Number(), 1e-10);
 	}
 
 	[Fact]
@@ -191,7 +191,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.atan(1, 1)");
-		Assert.Equal(Math.PI / 4, Assert.IsType<LuaNumber>(result.First).Value, 1e-10);
+		Assert.Equal(Math.PI / 4, result.FirstValue().Number(), 1e-10);
 	}
 
 	[Fact]
@@ -199,7 +199,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.atan2(1, 1)");
-		Assert.Equal(Math.PI / 4, Assert.IsType<LuaNumber>(result.First).Value, 1e-10);
+		Assert.Equal(Math.PI / 4, result.FirstValue().Number(), 1e-10);
 	}
 
 	[Fact]
@@ -208,7 +208,7 @@ public class MathLibraryTests
 		var state = CreateState();
 		var result = state.Execute("return math.atan2(0, 0)");
 		// atan2(0, 0) is implementation-defined; typically 0.0 or NaN -- .NET returns 0.0
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(0.0, result.FirstValue().Number());
 	}
 
 	// ── Hyperbolic ─────────────────────────────────────────────────
@@ -218,7 +218,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.sinh(0)");
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(0.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -226,7 +226,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.cosh(0)");
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result.First).Value, 1e-15);
+		Assert.Equal(1.0, result.FirstValue().Number(), 1e-15);
 	}
 
 	[Fact]
@@ -234,7 +234,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.tanh(0)");
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(0.0, result.FirstValue().Number());
 	}
 
 	// ── Logarithm / exponential ─────────────────────────────────────
@@ -244,7 +244,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.log(math.exp(1))");
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result.First).Value, 1e-10);
+		Assert.Equal(1.0, result.FirstValue().Number(), 1e-10);
 	}
 
 	[Fact]
@@ -252,7 +252,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.log(8, 2)");
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result.First).Value, 1e-10);
+		Assert.Equal(3.0, result.FirstValue().Number(), 1e-10);
 	}
 
 	[Fact]
@@ -260,7 +260,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.log(1000, 10)");
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result.First).Value, 1e-10);
+		Assert.Equal(3.0, result.FirstValue().Number(), 1e-10);
 	}
 
 	[Fact]
@@ -268,7 +268,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.log(27, 3)");
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result.First).Value, 1e-10);
+		Assert.Equal(3.0, result.FirstValue().Number(), 1e-10);
 	}
 
 	[Fact]
@@ -276,7 +276,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.log10(100)");
-		Assert.Equal(2.0, Assert.IsType<LuaNumber>(result.First).Value, 1e-10);
+		Assert.Equal(2.0, result.FirstValue().Number(), 1e-10);
 	}
 
 	[Fact]
@@ -284,7 +284,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.exp(1)");
-		Assert.Equal(Math.E, Assert.IsType<LuaNumber>(result.First).Value, 1e-10);
+		Assert.Equal(Math.E, result.FirstValue().Number(), 1e-10);
 	}
 
 	// ── Min / max ──────────────────────────────────────────────────
@@ -294,7 +294,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.min(10, 20, 5, 30)");
-		Assert.Equal(5.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(5.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -302,7 +302,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.min(42)");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -310,7 +310,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.max(10, 20, 5, 30)");
-		Assert.Equal(30.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(30.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -318,7 +318,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.max(42)");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -344,7 +344,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.random()");
-		var val = Assert.IsType<LuaNumber>(result.First).Value;
+		var val = result.FirstValue().Number();
 		Assert.InRange(val, 0.0, 1.0);
 	}
 
@@ -353,7 +353,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.random(6)");
-		var val = Assert.IsType<LuaNumber>(result.First).Value;
+		var val = result.FirstValue().Number();
 		Assert.InRange(val, 1.0, 6.0);
 		Assert.Equal(Math.Truncate(val), val); // must be integer
 	}
@@ -363,7 +363,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.random(10, 20)");
-		var val = Assert.IsType<LuaNumber>(result.First).Value;
+		var val = result.FirstValue().Number();
 		Assert.InRange(val, 10.0, 20.0);
 		Assert.Equal(Math.Truncate(val), val);
 	}
@@ -373,7 +373,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.random(0)");
-		var val = Assert.IsType<LuaNumber>(result.First).Value;
+		var val = result.FirstValue().Number();
 		Assert.Equal(Math.Truncate(val), val);
 	}
 
@@ -392,7 +392,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.deg(math.pi)");
-		Assert.Equal(180.0, Assert.IsType<LuaNumber>(result.First).Value, 1e-10);
+		Assert.Equal(180.0, result.FirstValue().Number(), 1e-10);
 	}
 
 	[Fact]
@@ -400,7 +400,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.rad(180)");
-		Assert.Equal(Math.PI, Assert.IsType<LuaNumber>(result.First).Value, 1e-10);
+		Assert.Equal(Math.PI, result.FirstValue().Number(), 1e-10);
 	}
 
 	// ── New Lua 5.4 functions ──────────────────────────────────────
@@ -410,7 +410,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.tointeger(42.0)");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(42.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -418,7 +418,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.tointeger(3.14)");
-		Assert.Equal(LuaNil.Instance, result.First);
+		Assert.Equal(LuaValue.Nil, result.FirstValue());
 	}
 
 	[Fact]
@@ -426,7 +426,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.tointeger('hello')");
-		Assert.Equal(LuaNil.Instance, result.First);
+		Assert.Equal(LuaValue.Nil, result.FirstValue());
 	}
 
 	[Fact]
@@ -434,7 +434,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.type(42.0)");
-		Assert.Equal("integer", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("integer", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -442,7 +442,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.type(3.14)");
-		Assert.Equal("float", Assert.IsType<LuaString>(result.First).Value);
+		Assert.Equal("float", result.FirstValue().Str());
 	}
 
 	[Fact]
@@ -450,7 +450,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.type('hello')");
-		Assert.Equal(LuaNil.Instance, result.First);
+		Assert.Equal(LuaValue.Nil, result.FirstValue());
 	}
 
 	// ── fmod ───────────────────────────────────────────────────────
@@ -460,7 +460,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.fmod(10, 3)");
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(1.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -468,7 +468,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.fmod(-10, 3)");
-		Assert.Equal(-1.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(-1.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -486,8 +486,8 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.modf(42)");
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(42.0, result[0].Number());
+		Assert.Equal(0.0, result[1].Number());
 	}
 
 	[Fact]
@@ -495,8 +495,8 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.modf(3.7)");
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(0.7, Assert.IsType<LuaNumber>(result[1]).Value, 1e-15);
+		Assert.Equal(3.0, result[0].Number());
+		Assert.Equal(0.7, result[1].Number(), 1e-15);
 	}
 
 	[Fact]
@@ -504,8 +504,8 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.modf(-3.7)");
-		Assert.Equal(-3.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(-0.7, Assert.IsType<LuaNumber>(result[1]).Value, 1e-15);
+		Assert.Equal(-3.0, result[0].Number());
+		Assert.Equal(-0.7, result[1].Number(), 1e-15);
 	}
 
 	// ── frexp / ldexp ──────────────────────────────────────────────
@@ -516,8 +516,8 @@ public class MathLibraryTests
 		var state = CreateState();
 		// 12.0 = 0.75 * 2^4
 		var result = state.Execute("local m, e = math.frexp(12); return m, e");
-		Assert.Equal(0.75, Assert.IsType<LuaNumber>(result[0]).Value, 1e-15);
-		Assert.Equal(4.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(0.75, result[0].Number(), 1e-15);
+		Assert.Equal(4.0, result[1].Number());
 	}
 
 	[Fact]
@@ -526,8 +526,8 @@ public class MathLibraryTests
 		var state = CreateState();
 		// 1.0 = 0.5 * 2^1
 		var result = state.Execute("local m, e = math.frexp(1); return m, e");
-		Assert.Equal(0.5, Assert.IsType<LuaNumber>(result[0]).Value, 1e-15);
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(0.5, result[0].Number(), 1e-15);
+		Assert.Equal(1.0, result[1].Number());
 	}
 
 	[Fact]
@@ -535,8 +535,8 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("local m, e = math.frexp(0); return m, e");
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result[1]).Value);
+		Assert.Equal(0.0, result[0].Number());
+		Assert.Equal(0.0, result[1].Number());
 	}
 
 	[Fact]
@@ -545,7 +545,7 @@ public class MathLibraryTests
 		var state = CreateState();
 		// ldexp(0.75, 4) = 0.75 * 2^4 = 12
 		var result = state.Execute("return math.ldexp(0.75, 4)");
-		Assert.Equal(12.0, Assert.IsType<LuaNumber>(result.First).Value, 1e-14);
+		Assert.Equal(12.0, result.FirstValue().Number(), 1e-14);
 	}
 
 	[Fact]
@@ -557,7 +557,7 @@ public class MathLibraryTests
 			local m, e = math.frexp(12)
 			return math.ldexp(m, e)
 		");
-		Assert.Equal(12.0, Assert.IsType<LuaNumber>(result.First).Value, 1e-14);
+		Assert.Equal(12.0, result.FirstValue().Number(), 1e-14);
 	}
 
 	// ── ult ────────────────────────────────────────────────────────
@@ -568,7 +568,7 @@ public class MathLibraryTests
 		var state = CreateState();
 		var result = state.Execute("return math.ult(-1, 1)");
 		// -1 as unsigned is greater than 1, so false
-		Assert.False(Assert.IsType<LuaBoolean>(result.First).Value);
+		Assert.False(result.FirstValue().Bool());
 	}
 
 	[Fact]
@@ -576,7 +576,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.ult(1, 2)");
-		Assert.True(Assert.IsType<LuaBoolean>(result.First).Value);
+		Assert.True(result.FirstValue().Bool());
 	}
 
 	[Fact]
@@ -594,7 +594,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.pow(2, 10)");
-		Assert.Equal(1024.0, Assert.IsType<LuaNumber>(result.First).Value, 1e-10);
+		Assert.Equal(1024.0, result.FirstValue().Number(), 1e-10);
 	}
 
 	// ── Utility ────────────────────────────────────────────────────
@@ -604,7 +604,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.sign(42)");
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(1.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -612,7 +612,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.sign(-42)");
-		Assert.Equal(-1.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(-1.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -620,7 +620,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.sign(0)");
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(0.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -628,7 +628,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.clamp(5, 0, 10)");
-		Assert.Equal(5.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(5.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -636,7 +636,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.clamp(-5, 0, 10)");
-		Assert.Equal(0.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(0.0, result.FirstValue().Number());
 	}
 
 	[Fact]
@@ -644,7 +644,7 @@ public class MathLibraryTests
 	{
 		var state = CreateState();
 		var result = state.Execute("return math.clamp(15, 0, 10)");
-		Assert.Equal(10.0, Assert.IsType<LuaNumber>(result.First).Value);
+		Assert.Equal(10.0, result.FirstValue().Number());
 	}
 
 	[Fact]

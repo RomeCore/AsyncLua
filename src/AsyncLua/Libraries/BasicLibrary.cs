@@ -59,35 +59,35 @@ namespace AsyncLua.Libraries
 
 			// Set _VERSION global constant.
 			var version = typeof(BasicLibrary).Assembly.GetName().Version!.ToString();
-			state.SetGlobal("_VERSION", new LuaString($"AsyncLua {version}"));
+			state.SetGlobal("_VERSION", new LuaValue($"AsyncLua {version}"));
 		}
 
-		private static LuaTuple Print(LuaCallingContext ctx, LuaValue[] args)
+		private static LuaValue[] Print(LuaCallingContext ctx, LuaValue[] args)
 		{
 			if (ctx.Print is null)
-				return LuaTuple.Empty;
+				return [];
 			var parts = new string[args.Length];
 			for (int i = 0; i < args.Length; i++)
 				parts[i] = args[i].ToString();
 			ctx.Print?.Invoke(string.Join("\t", parts));
-			return LuaTuple.Empty;
+			return [];
 		}
 
-		private static LuaTuple Warn(LuaCallingContext ctx, LuaValue[] args)
+		private static LuaValue[] Warn(LuaCallingContext ctx, LuaValue[] args)
 		{
 			var target = ctx.Warn ?? ctx.Print;
 			if (target is null)
-				return LuaTuple.Empty;
+				return [];
 			var parts = new string[args.Length];
 			for (int i = 0; i < args.Length; i++)
 				parts[i] = args[i].ToString();
 			target.Invoke(string.Join("\t", parts));
-			return LuaTuple.Empty;
+			return [];
 		}
 
-		private static LuaTuple Error(LuaCallingContext ctx, LuaValue[] args)
+		private static LuaValue[] Error(LuaCallingContext ctx, LuaValue[] args)
 		{
-			var value = args.Length > 0 ? args[0] : LuaNil.Instance;
+			var value = args.Length > 0 ? args[0] : LuaValue.Nil;
 
 			// Lua raises the value untouched - a table stays a table - and only a string gets
 			// the "position" prefix, and only when the level is above 0. Levels above 1 refer
@@ -96,87 +96,89 @@ namespace AsyncLua.Libraries
 			if (args.Length > 1 && args[1].TryToNumber(out var raw) && !double.IsNaN(raw))
 				level = (int)raw;
 
-			throw new LuaRuntimeException(value, addPosition: value is LuaString && level > 0);
+			throw new LuaRuntimeException(value, addPosition: value.Type == LuaType.String && level > 0);
 		}
 
-		private static LuaTuple Type(LuaCallingContext ctx, LuaValue[] args)
+		private static LuaValue[] Type(LuaCallingContext ctx, LuaValue[] args)
 		{
 			var typeName = args.Length == 0 ? "nil" : args[0].TypeName;
-			return new LuaTuple(new LuaString(typeName));
+			return [new LuaValue(typeName)];
 		}
 
-		private static async Task<LuaTuple> ToString(LuaCallingContext ctx, LuaValue[] args)
+		private static async Task<LuaValue[]> ToString(LuaCallingContext ctx, LuaValue[] args)
 		{
 			if (args.Length == 0)
-				return new LuaTuple(new LuaString("nil"));
+				return [new LuaValue("nil")];
 
 			var value = args[0];
 
 			// Check for __tostring metamethod.
-			var mt = value.Metatable;
+			var mt = value.TryGetObject(out var valueObj) ? valueObj.Metatable : null;
 			if (mt != null && mt.TryGetValue(LuaMetatableEvent.ToString, out var handler1))
 			{
-				if (handler1 is LuaFunction func)
-					return await func.InvokeAsync(ctx, new[] { value });
+				if (handler1.TryGetFunction(out var func1))
+					return await func1.InvokeAsync(ctx, new[] { value });
 			}
 
-			if (ctx.State.TypeMetatables.TryGetValue(value.Type, out var typeMtToString)
+			var typeMtToString = ctx.State.TypeMetatables[(int)value.Type];
+			if (typeMtToString is not null
 				&& typeMtToString.TryGetValue(LuaMetatableEvent.ToString, out var handler2))
 			{
-				if (handler2 is LuaFunction func)
-					return await func.InvokeAsync(ctx, new[] { value });
+				if (handler2.TryGetFunction(out var func2))
+					return await func2.InvokeAsync(ctx, new[] { value });
 			}
 
-			return new LuaTuple(new LuaString(value.ToString()));
+			return [new LuaValue(value.ToString())];
 		}
 
-		private static async Task<LuaTuple> ToNumber(LuaCallingContext ctx, LuaValue[] args)
+		private static async Task<LuaValue[]> ToNumber(LuaCallingContext ctx, LuaValue[] args)
 		{
 			if (args.Length == 0)
 				throw new LuaRuntimeException("bad argument #1 to 'tonumber' (value expected)");
 
 			// A base turns the call into an integer parse: the text is required there, and a number
 			// argument is refused instead of being converted.
-			if (args.Length > 1 && args[1] is not LuaNil)
+			if (args.Length > 1 && !args[1].IsNil)
 				return ToNumberInBase(args);
 
 			var value = args[0];
 
 			// A number needs no conversion - it is returned as it came in.
-			if (value is LuaNumber)
-				return new LuaTuple(value);
+			if (value.Type == LuaType.Number)
+				return [value];
 
 			// Check for __tonumber metamethod (individual metatable first).
-			var mt = value.Metatable;
+			var mt = value.TryGetObject(out var valueObj) ? valueObj.Metatable : null;
 			if (mt != null && mt.TryGetValue(LuaMetatableEvent.ToNumber, out var handler1))
 			{
-				if (handler1 is LuaFunction func)
-					return await func.InvokeAsync(ctx, new[] { value });
+				if (handler1.TryGetFunction(out var func1))
+					return await func1.InvokeAsync(ctx, new[] { value });
 			}
 
 			// Then type metatable.
-			if (ctx.State.TypeMetatables.TryGetValue(value.Type, out var typeMtToNumber)
+			var typeMtToNumber = ctx.State.TypeMetatables[(int)value.Type];
+			if (typeMtToNumber is not null
 				&& typeMtToNumber.TryGetValue(LuaMetatableEvent.ToNumber, out var handler2))
 			{
-				if (handler2 is LuaFunction func)
-					return await func.InvokeAsync(ctx, new[] { value });
+				if (handler2.TryGetFunction(out var func2))
+					return await func2.InvokeAsync(ctx, new[] { value });
 			}
 
 			// Anything that is not a numeral string simply has no conversion: nil is the answer,
 			// not an error, exactly as in Lua.
-			if (value is not LuaString text)
-				return new LuaTuple(LuaNil.Instance);
+			if (!value.TryGetString(out var text))
+				return [LuaValue.Nil];
 
-			return new LuaTuple(ParseNumeral(text.Value) ?? LuaNil.Instance);
+			return [ParseNumeral(text) ?? LuaValue.Nil];
 		}
 
 		/// <summary>
 		/// Implements <c>tonumber(text, base)</c>: digits are read in the given base, a sign and
 		/// surrounding spaces are allowed, and any other character fails the whole conversion.
 		/// </summary>
-		private static LuaTuple ToNumberInBase(LuaValue[] args)
+		private static LuaValue[] ToNumberInBase(LuaValue[] args)
 		{
-			if (args[0] is not LuaString text)
+			if (!args[0].TryGetString(out var text))
 				throw new LuaRuntimeException("bad argument #1 to 'tonumber' (string expected, got " + args[0].TypeName + ")");
 
 			if (!args[1].TryToNumber(out var rawBase) || rawBase != Math.Truncate(rawBase) || double.IsInfinity(rawBase))
@@ -185,7 +187,7 @@ namespace AsyncLua.Libraries
 			if (rawBase < 2 || rawBase > 36)
 				throw new LuaRuntimeException("bad argument #2 to 'tonumber' (base out of range)");
 
-			return new LuaTuple(ParseInBase(text.Value, (int)rawBase) ?? LuaNil.Instance);
+			return [ParseInBase(text, (int)rawBase) ?? LuaValue.Nil];
 		}
 
 		/// <summary>
@@ -231,13 +233,13 @@ namespace AsyncLua.Libraries
 				if (hexadecimalDigits == 0)
 					return null;
 
-				return new LuaNumber(negative ? -hexadecimal : hexadecimal);
+				return new LuaValue(negative ? -hexadecimal : hexadecimal);
 			}
 
 			if (!double.TryParse(digits, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
 				return null;
 
-			return new LuaNumber(value);
+			return new LuaValue(value);
 		}
 
 		/// <summary>
@@ -271,7 +273,7 @@ namespace AsyncLua.Libraries
 				value = value * numberBase + digit;
 			}
 
-			return new LuaNumber(negative ? -value : value);
+			return new LuaValue(negative ? -value : value);
 		}
 
 		/// <summary>
@@ -289,41 +291,41 @@ namespace AsyncLua.Libraries
 			return -1;
 		}
 
-		private static LuaTuple IsAsync(LuaCallingContext ctx, LuaValue[] args)
+		private static LuaValue[] IsAsync(LuaCallingContext ctx, LuaValue[] args)
 		{
-			if (args.Length == 0 || args[0] is not LuaFunction func)
-				return new LuaTuple(LuaNil.Instance);
-			return new LuaTuple(LuaBoolean.FromBoolean(func.IsAsync));
+			if (args.Length == 0 || !args[0].TryGetFunction(out var func))
+				return [LuaValue.Nil];
+			return [LuaValue.FromBoolean(func.IsAsync)];
 		}
 
-		private static LuaTuple Assert(LuaCallingContext ctx, LuaValue[] args)
+		private static LuaValue[] Assert(LuaCallingContext ctx, LuaValue[] args)
 		{
 			if (args.Length == 0)
 				throw new LuaRuntimeException("bad argument #1 to 'assert' (value expected)");
 
 			if (args[0].ToBoolean())
-				return new LuaTuple(args);
+				return args;
 
 			// Like Lua, a falsy assert raises its second argument as-is, defaulting to the
 			// "assertion failed!" string; a string message also gets the position.
-			var message = args.Length > 1 ? args[1] : new LuaString("assertion failed!");
-			throw new LuaRuntimeException(message, addPosition: message is LuaString);
+			var message = args.Length > 1 ? args[1] : new LuaValue("assertion failed!");
+			throw new LuaRuntimeException(message, addPosition: message.Type == LuaType.String);
 		}
 
-		private static async Task<LuaTuple> Pcall(LuaCallingContext ctx, LuaValue[] args)
+		private static async Task<LuaValue[]> Pcall(LuaCallingContext ctx, LuaValue[] args)
 		{
-			if (args.Length == 0 || args[0] is not LuaFunction func)
+			if (args.Length == 0 || !args[0].TryGetFunction(out var func))
 				throw new LuaRuntimeException("pcall: expected function as first argument, got " + (args.Length > 0 ? args[0].TypeName : "nil"));
 
 			try
 			{
 				var result = await func.InvokeAsync(ctx, args.Skip(1).ToArray());
-				return new LuaTuple(result.Prepend(LuaBoolean.True));
+				return result.Prepend(LuaValue.True).ToArray();
 			}
 			catch (LuaRuntimeException ex)
 			{
 				// Lua hands pcall the positioned form of a string error; other values stay as raised.
-				return new LuaTuple(LuaBoolean.False, ex.ErrorValueWithPosition);
+				return [LuaValue.False, ex.ErrorValueWithPosition];
 			}
 			catch (OperationCanceledException)
 			{
@@ -335,26 +337,26 @@ namespace AsyncLua.Libraries
 				// A .NET exception escaping a library or a host binding is a runtime error from
 				// Lua's point of view: report it as `false, message` instead of tearing the
 				// script down through a try/catch that cannot see it.
-				return new LuaTuple(LuaBoolean.False, new LuaString(ex.Message));
+				return [LuaValue.False, new LuaValue(ex.Message)];
 			}
 		}
 
-		private static async Task<LuaTuple> Xpcall(LuaCallingContext ctx, LuaValue[] args)
+		private static async Task<LuaValue[]> Xpcall(LuaCallingContext ctx, LuaValue[] args)
 		{
-			if (args.Length == 0 || args[0] is not LuaFunction func)
+			if (args.Length == 0 || !args[0].TryGetFunction(out var func))
 				throw new LuaRuntimeException("pcall: expected function as first argument, got " + (args.Length > 0 ? args[0].TypeName : "nil"));
-			if (args.Length == 1 || args[1] is not LuaFunction errHandlerFunc)
+			if (args.Length == 1 || !args[1].TryGetFunction(out var errHandlerFunc))
 				throw new LuaRuntimeException("pcall: expected error handler function as second argument, got " + (args.Length > 1 ? args[1].TypeName : "nil"));
 
 			try
 			{
 				var result = await func.InvokeAsync(ctx, args.Skip(2).ToArray());
-				return new LuaTuple(result.Prepend(LuaBoolean.True));
+				return result.Prepend(LuaValue.True).ToArray();
 			}
 			catch (LuaRuntimeException ex)
 			{
 				var errHandlerResult = await errHandlerFunc.InvokeAsync(ctx, ex.ErrorValueWithPosition);
-				return new LuaTuple(errHandlerResult.Prepend(LuaBoolean.False));
+				return errHandlerResult.Prepend(LuaValue.False).ToArray();
 			}
 			catch (OperationCanceledException)
 			{
@@ -362,89 +364,89 @@ namespace AsyncLua.Libraries
 			}
 			catch (Exception ex)
 			{
-				var errHandlerResult = await errHandlerFunc.InvokeAsync(ctx, new LuaString(ex.Message));
-				return new LuaTuple(errHandlerResult.Prepend(LuaBoolean.False));
+				var errHandlerResult = await errHandlerFunc.InvokeAsync(ctx, new LuaValue(ex.Message));
+				return errHandlerResult.Prepend(LuaValue.False).ToArray();
 			}
 		}
 
-		private static LuaTuple Ipairs(LuaCallingContext ctx, LuaValue[] args)
+		private static LuaValue[] Ipairs(LuaCallingContext ctx, LuaValue[] args)
 		{
-			if (args.Length == 0 || args[0] is not LuaTable t)
-				return new LuaTuple(LuaNil.Instance);
+			if (args.Length == 0 || !args[0].TryGetTable(out var t))
+				return [LuaValue.Nil];
 
 			var iter = new LuaCallbackFunction(
 				(ctx2, args2) =>
 				{
-					var tbl = (LuaTable)args2[0];
-					var idx = (int)((LuaNumber)args2[1]).Value + 1;
+					var tbl = args2[0].AsTable();
+					var idx = (int)args2[1].AsNumber() + 1;
 					var val = tbl.Get(idx);
-					if (val is LuaNil)
-						return LuaTuple.Empty;
-					return new LuaTuple(new LuaNumber(idx), val);
+					if (val.IsNil)
+						return [];
+					return [new LuaValue(idx), val];
 				}, "ipairs_iter");
 
-			return new LuaTuple(iter, t, LuaNumber.Zero);
+			return [iter, t, LuaValue.FromNumber(0)];
 		}
 
-		private static LuaTuple Pairs(LuaCallingContext ctx, LuaValue[] args)
+		private static LuaValue[] Pairs(LuaCallingContext ctx, LuaValue[] args)
 		{
 			if (args.Length == 0)
-				return new LuaTuple(LuaNil.Instance);
+				return [LuaValue.Nil];
 
 			var target = args[0];
 
 			// Check for __pairs metamethod (Lua 5.2+ semantics).
-			var mt = target.Metatable;
+			var mt = target.TryGetObject(out var targetObj) ? targetObj.Metatable : null;
 			if (mt != null && mt.ContainsKey(LuaMetatableEvent.Pairs))
 			{
 				var handler = mt.Get(LuaMetatableEvent.Pairs);
-				if (handler is LuaFunction func)
-					return func.Invoke(ctx, new[] { target });
+				if (handler.TryGetFunction(out var func1))
+					return func1.Invoke(ctx, new[] { target });
 			}
 
 			// Type metatables (per-type shared metatables).
-			if (mt == null && ctx.State.TypeMetatables.TryGetValue(target.Type, out var typeMt)
+			var typeMt = ctx.State.TypeMetatables[(int)target.Type];
+			if (mt == null && typeMt is not null
 				&& typeMt.ContainsKey(LuaMetatableEvent.Pairs))
 			{
 				var handler = typeMt.Get(LuaMetatableEvent.Pairs);
-				if (handler is LuaFunction func)
-					return func.Invoke(ctx, new[] { target });
+				if (handler.TryGetFunction(out var func2))
+					return func2.Invoke(ctx, new[] { target });
 			}
 
-			if (target is not LuaTable t)
-				return new LuaTuple(LuaNil.Instance);
+			if (!target.TryGetTable(out var t))
+				return [LuaValue.Nil];
 
-			return new LuaTuple(
-				ctx.State.GetGlobal("next"),
+			return [ctx.State.GetGlobal("next"),
 				t,
-				LuaNil.Instance);
+				LuaValue.Nil];
 		}
 
-		private static LuaTuple Next(LuaCallingContext ctx, LuaValue[] args)
+		private static LuaValue[] Next(LuaCallingContext ctx, LuaValue[] args)
 		{
-			if (args.Length == 0 || args[0] is not LuaTable tbl)
-				return new LuaTuple(LuaNil.Instance);
+			if (args.Length == 0 || !args[0].TryGetTable(out var tbl))
+				return [LuaValue.Nil];
 
-			var key = args.Length > 1 ? args[1] : LuaNil.Instance;
+			var key = args.Length > 1 ? args[1] : LuaValue.Nil;
 
 			// The table owns the traversal order (array part 1..n, then the hash part in insertion
 			// order) and the positions, so a step is a position lookup instead of a full rescan.
 			return tbl.TryGetNext(key, out var nextKey, out var nextValue)
-				? new LuaTuple(nextKey, nextValue)
-				: new LuaTuple(LuaNil.Instance);
+				? [nextKey, nextValue]
+				: [LuaValue.Nil];
 		}
 
-		private static LuaTuple Select(LuaCallingContext ctx, LuaValue[] args)
+		private static LuaValue[] Select(LuaCallingContext ctx, LuaValue[] args)
 		{
 			if (args.Length == 0)
-				return LuaTuple.Empty;
+				return [];
 
-			if (args.Length > 0 && args[0] is LuaString str && str.Value == "#")
+			if (args.Length > 0 && args[0].TryGetString(out var str) && str == "#")
 			{
-				return new LuaTuple(new LuaNumber(args.Length - 1));
+				return [new LuaValue(args.Length - 1)];
 			}
 
-			var index = (int)((LuaNumber)args[0]).Value;
+			var index = (int)args[0].AsNumber();
 			int startIndex = index >= 0 ? index : args.Length + index;
 			if (startIndex < 1)
 				startIndex = 1;
@@ -456,110 +458,110 @@ namespace AsyncLua.Libraries
 			for (int i = 0; i < count; i++)
 				values[i] = args[startIndex + i];
 
-			return new LuaTuple(values);
+			return values;
 		}
 
-		private static LuaTuple GetMetatable(LuaCallingContext ctx, LuaValue[] args)
+		private static LuaValue[] GetMetatable(LuaCallingContext ctx, LuaValue[] args)
 		{
 			if (args.Length == 0)
-				return new LuaTuple(LuaNil.Instance);
+				return [LuaValue.Nil];
 
-			var mt = args[0].Metatable;
+			var mt = args[0].TryGetObject(out var obj) ? obj.Metatable : null;
 			if (mt is null)
-				return new LuaTuple(LuaNil.Instance);
+				return [LuaValue.Nil];
 
 			// Check for __metatable field.
 			if (mt.ContainsKey(LuaMetatableEvent.MetaTable))
 			{
 				var protectedMt = mt.Get(LuaMetatableEvent.MetaTable);
-				return new LuaTuple(protectedMt);
+				return [protectedMt];
 			}
 
-			return new LuaTuple(mt);
+			return [mt];
 		}
 
-		private static LuaTuple SetMetatable(LuaCallingContext ctx, LuaValue[] args)
+		private static LuaValue[] SetMetatable(LuaCallingContext ctx, LuaValue[] args)
 		{
 			// A metatable carrying __metatable is locked against replacement, whatever the
 			// value is - checking this first keeps the diagnostic about the lock rather than
 			// about the type of a userdata whose metatable the host owns.
-			if (args.Length >= 1 && args[0].Metatable is { } current && current.ContainsKey(LuaMetatableEvent.MetaTable))
+			if (args.Length >= 1 && args[0].TryGetObject(out var lockOwner) && lockOwner.Metatable is { } current && current.ContainsKey(LuaMetatableEvent.MetaTable))
 				throw new LuaRuntimeException("cannot change a protected metatable");
 
 			// Lua only lets a table carry an individual metatable, so a fresh table is the
 			// normal case rather than an error: a table without a metatable is exactly what
 			// this function is asked to give one to.
-			if (args.Length < 1 || args[0] is not LuaTable obj)
+			if (args.Length < 1 || !args[0].TryGetTable(out var obj))
 				throw new LuaRuntimeException("bad argument #1 to 'setmetatable' (table expected, got " +
 					(args.Length == 0 ? "no value" : args[0].TypeName) + ")");
 
 			if (args.Length < 2)
 				throw new LuaRuntimeException("bad argument #2 to 'setmetatable' (nil or table expected, got no value)");
 
-			if (args[1] is LuaNil)
+			if (args[1].IsNil)
 			{
 				obj.Metatable = null;
-				return new LuaTuple(obj);
+				return [obj];
 			}
 
-			if (args[1] is not LuaTable mtTable)
+			if (!args[1].TryGetTable(out var mtTable))
 				throw new LuaRuntimeException("bad argument #2 to 'setmetatable' (nil or table expected, got " + args[1].TypeName + ")");
 
 			obj.Metatable = mtTable;
-			return new LuaTuple(obj);
+			return [obj];
 		}
 
-		private static LuaTuple RawEqual(LuaCallingContext ctx, LuaValue[] args)
+		private static LuaValue[] RawEqual(LuaCallingContext ctx, LuaValue[] args)
 		{
 			if (args.Length < 2)
-				return new LuaTuple(LuaBoolean.False);
+				return [LuaValue.False];
 
-			return new LuaTuple(LuaBoolean.FromBoolean(args[0].Equals(args[1])));
+			return [LuaValue.FromBoolean(args[0].Equals(args[1]))];
 		}
 
-		private static LuaTuple RawLen(LuaCallingContext ctx, LuaValue[] args)
+		private static LuaValue[] RawLen(LuaCallingContext ctx, LuaValue[] args)
 		{
 			if (args.Length == 0)
 				throw new LuaRuntimeException("rawlen: expected 1 argument, got 0");
 
 			var value = args[0];
 
-			if (value is LuaTable tbl)
-				return new LuaTuple(new LuaNumber(tbl.Length));
+			if (value.TryGetTable(out var tbl))
+				return [new LuaValue(tbl.Length)];
 
-			if (value is LuaString str)
-				return new LuaTuple(new LuaNumber(str.Value.Length));
+			if (value.TryGetString(out var str))
+				return [new LuaValue(str.Length)];
 
 			throw new LuaRuntimeException("rawlen: expected a table or string, got " + value.TypeName);
 		}
 
-		private static LuaTuple RawGet(LuaCallingContext ctx, LuaValue[] args)
+		private static LuaValue[] RawGet(LuaCallingContext ctx, LuaValue[] args)
 		{
-			if (args.Length < 2 || args[0] is not LuaTable tbl)
+			if (args.Length < 2 || !args[0].TryGetTable(out var tbl))
 				throw new LuaRuntimeException("rawget: expected a table as first argument");
 
-			return new LuaTuple(tbl.Get(args[1]));
+			return [tbl.Get(args[1])];
 		}
 
-		private static LuaTuple Load(LuaCallingContext ctx, LuaValue[] args)
+		private static LuaValue[] Load(LuaCallingContext ctx, LuaValue[] args)
 		{
 			if (args.Length == 0)
-				return new LuaTuple(LuaNil.Instance, new LuaString(
-					"bad argument #1 to 'load' (string or function expected, got no value)"));
+				return [LuaValue.Nil, new LuaValue(
+					"bad argument #1 to 'load' (string or function expected, got no value)")];
 
 			string chunk;
-			if (args[0] is LuaString str)
+			if (args[0].TryGetString(out var str))
 			{
-				chunk = str.Value;
+				chunk = str;
 			}
-			else if (args[0] is LuaFunction readerFunc)
+			else if (args[0].TryGetFunction(out var readerFunc))
 			{
 				// Read chunks from the function until it returns nil.
 				var sb = new System.Text.StringBuilder();
 				while (true)
 				{
 					var chunkResult = readerFunc.Invoke(ctx);
-					if (chunkResult.Count == 0 || chunkResult[0] is LuaNil)
+					if (chunkResult.Length == 0 || chunkResult[0].IsNil)
 						break;
 					sb.Append(chunkResult[0].ToString());
 				}
@@ -567,14 +569,14 @@ namespace AsyncLua.Libraries
 			}
 			else
 			{
-				return new LuaTuple(LuaNil.Instance, new LuaString(
-					"bad argument #1 to 'load' (string or function expected, got " + args[0].TypeName + ")"));
+				return [LuaValue.Nil, new LuaValue(
+					"bad argument #1 to 'load' (string or function expected, got " + args[0].TypeName + ")")];
 			}
 
 			// Optional arguments.
 			string sourceName = args.Length > 1 ? args[1].ToString() : "=(load)";
 			string mode = args.Length > 2 ? args[2].ToString() ?? "bt" : "bt";
-			LuaTable? env = args.Length > 3 && args[3] is LuaTable envTable ? envTable : null;
+			LuaTable? env = args.Length > 3 && args[3].TryGetTable(out var envTable) ? envTable : null;
 
 			bool allowBinary = mode.Contains('b');
 			bool allowText = mode.Contains('t');
@@ -591,17 +593,17 @@ namespace AsyncLua.Libraries
 
 					// Create fresh upvalues (nil) for any upvalue descriptions in the prototype.
 					var upvalues = prototype.UpvalueDescriptions.Length > 0
-						? Array.ConvertAll(prototype.UpvalueDescriptions, _ => Upvalue.CreateClosed(LuaNil.Instance))
+						? Array.ConvertAll(prototype.UpvalueDescriptions, _ => Upvalue.CreateClosed(LuaValue.Nil))
 						: Array.Empty<Upvalue>();
 
 					var func = new LuaNativeFunction(prototype, upvalues: upvalues, environment: env);
 
-					return new LuaTuple(func);
+					return [func];
 				}
 
 				if (!allowText)
-					return new LuaTuple(LuaNil.Instance, new LuaString(
-						"attempt to load a text chunk (mode is 'b')"));
+					return [LuaValue.Nil, new LuaValue(
+						"attempt to load a text chunk (mode is 'b')")];
 
 				// Parse and compile as Lua source code.
 				var state2 = ctx.State;
@@ -612,23 +614,23 @@ namespace AsyncLua.Libraries
 				if (env is not null)
 					func2.Environment = env;
 
-				return new LuaTuple(func2);
+				return [func2];
 			}
 			catch (Exception ex)
 			{
-				return new LuaTuple(LuaNil.Instance, new LuaString(ex.Message));
+				return [LuaValue.Nil, new LuaValue(ex.Message)];
 			}
 		}
 
-		private static LuaTuple DoString(LuaCallingContext ctx, LuaValue[] args)
+		private static LuaValue[] DoString(LuaCallingContext ctx, LuaValue[] args)
 		{
 			if (args.Length == 0)
 				throw new LuaRuntimeException("bad argument #1 to 'dostring' (string expected, got no value)");
 
-			if (args[0] is not LuaString codeStr)
+			if (!args[0].TryGetString(out var codeStr))
 				throw new LuaRuntimeException("bad argument #1 to 'dostring' (string expected, got " + args[0].TypeName + ")");
 
-			string code = codeStr.Value;
+			string code = codeStr;
 			var state = ctx.State;
 
 			try
@@ -643,31 +645,31 @@ namespace AsyncLua.Libraries
 			}
 		}
 
-		private static LuaTuple SetFenv(LuaCallingContext ctx, LuaValue[] args)
+		private static LuaValue[] SetFenv(LuaCallingContext ctx, LuaValue[] args)
 		{
 			if (args.Length < 2)
 				throw new LuaRuntimeException("bad argument #1 to 'setfenv' (function or number expected, got no value)");
 
-			if (args[1] is not LuaTable envTable)
+			if (!args[1].TryGetTable(out var envTable))
 				throw new LuaRuntimeException("bad argument #2 to 'setfenv' (table expected, got " + args[1].TypeName + ")");
 
-			if (args[0] is LuaNumber level)
+			if (args[0].TryGetNumber(out var level))
 			{
-				int stackLevel = (int)level.Value;
+				int stackLevel = (int)level;
 				if (stackLevel == 0)
 				{
 					ctx.Globals = envTable;
-					return new LuaTuple(LuaBoolean.True);
+					return [LuaValue.True];
 				}
 				// Stack levels > 0 are not currently supported.
 				throw new LuaRuntimeException("setfenv: stack levels above 0 are not supported");
 			}
-			else if (args[0] is LuaNativeFunction nativeFunc)
+			else if (args[0].TryGetFunction(out var targetFunc) && targetFunc is LuaNativeFunction nativeFunc)
 			{
 				nativeFunc.Environment = envTable;
-				return new LuaTuple(LuaBoolean.True);
+				return [LuaValue.True];
 			}
-			else if (args[0] is LuaCallbackFunction)
+			else if (args[0].TryGetFunction(out var callbackFunc) && callbackFunc is LuaCallbackFunction)
 			{
 				throw new LuaRuntimeException("setfenv: cannot change environment of a C function");
 			}
@@ -677,31 +679,31 @@ namespace AsyncLua.Libraries
 			}
 		}
 
-		private static LuaTuple GetFenv(LuaCallingContext ctx, LuaValue[] args)
+		private static LuaValue[] GetFenv(LuaCallingContext ctx, LuaValue[] args)
 		{
 			if (args.Length == 0)
 			{
 				// getfenv() defaults to level 1 (calling function) — return current context globals.
-				return new LuaTuple(ctx.Globals);
+				return [ctx.Globals];
 			}
 
-			if (args[0] is LuaNumber level)
+			if (args[0].TryGetNumber(out var level))
 			{
-				int stackLevel = (int)level.Value;
+				int stackLevel = (int)level;
 				if (stackLevel == 0)
 				{
-					return new LuaTuple(ctx.Globals);
+					return [ctx.Globals];
 				}
 				// Stack levels > 0 are not currently supported.
 				throw new LuaRuntimeException("getfenv: stack levels above 0 are not supported");
 			}
-			else if (args[0] is LuaNativeFunction nativeFunc)
+			else if (args[0].TryGetFunction(out var targetFunc) && targetFunc is LuaNativeFunction nativeFunc)
 			{
-				return new LuaTuple(nativeFunc.Environment ?? ctx.Globals);
+				return [nativeFunc.Environment ?? ctx.Globals];
 			}
-			else if (args[0] is LuaCallbackFunction)
+			else if (args[0].TryGetFunction(out var callbackFunc) && callbackFunc is LuaCallbackFunction)
 			{
-				return new LuaTuple(ctx.Globals);
+				return [ctx.Globals];
 			}
 			else
 			{
@@ -710,13 +712,13 @@ namespace AsyncLua.Libraries
 		}
 
 
-		private static LuaTuple RawSet(LuaCallingContext ctx, LuaValue[] args)
+		private static LuaValue[] RawSet(LuaCallingContext ctx, LuaValue[] args)
 		{
-			if (args.Length < 3 || args[0] is not LuaTable tbl)
+			if (args.Length < 3 || !args[0].TryGetTable(out var tbl))
 				throw new LuaRuntimeException("rawset: expected a table as first argument");
 
 			tbl.Set(args[1], args[2]);
-			return new LuaTuple(tbl);
+			return [tbl];
 		}
 	}
 }

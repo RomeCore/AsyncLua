@@ -45,7 +45,7 @@ public class UserDataOverloadResolverTests
 	[Fact]
 	public void ResolveOverload_IntArg_ReturnsIntOverload()
 	{
-		var match = UserDataOverloadResolver.ResolveOverload(Methods, new LuaValue[] { new LuaNumber(42) }, out _);
+		var match = UserDataOverloadResolver.ResolveOverload(Methods, new LuaValue[] { new LuaValue(42) }, out _);
 		Assert.NotNull(match);
 		var pars = match.GetParameters();
 		Assert.Single(pars);
@@ -56,7 +56,7 @@ public class UserDataOverloadResolverTests
 	[Fact]
 	public void ResolveOverload_StringArg_ReturnsStringOverload()
 	{
-		var match = UserDataOverloadResolver.ResolveOverload(Methods, new LuaValue[] { new LuaString("hi") }, out _);
+		var match = UserDataOverloadResolver.ResolveOverload(Methods, new LuaValue[] { new LuaValue("hi") }, out _);
 		Assert.NotNull(match);
 		var pars = match.GetParameters();
 		Assert.Single(pars);
@@ -67,7 +67,7 @@ public class UserDataOverloadResolverTests
 	public void ResolveOverload_TwoInts_ReturnsIntIntOverload()
 	{
 		var match = UserDataOverloadResolver.ResolveOverload(
-			Methods, new LuaValue[] { new LuaNumber(1), new LuaNumber(2) }, out _);
+			Methods, new LuaValue[] { new LuaValue(1), new LuaValue(2) }, out _);
 		Assert.NotNull(match);
 		var pars = match.GetParameters();
 		Assert.Equal(2, pars.Length);
@@ -79,7 +79,7 @@ public class UserDataOverloadResolverTests
 	public void ResolveOverload_IntAndString_ReturnsIntStringOverload()
 	{
 		var match = UserDataOverloadResolver.ResolveOverload(
-			Methods, new LuaValue[] { new LuaNumber(1), new LuaString("hi") }, out _);
+			Methods, new LuaValue[] { new LuaValue(1), new LuaValue("hi") }, out _);
 		Assert.NotNull(match);
 		var pars = match.GetParameters();
 		Assert.Equal(2, pars.Length);
@@ -91,7 +91,7 @@ public class UserDataOverloadResolverTests
 	public void ResolveOverload_ThreeInts_ReturnsParamsOverload()
 	{
 		var match = UserDataOverloadResolver.ResolveOverload(
-			Methods, new LuaValue[] { new LuaNumber(1), new LuaNumber(2), new LuaNumber(3) }, out _);
+			Methods, new LuaValue[] { new LuaValue(1), new LuaValue(2), new LuaValue(3) }, out _);
 		Assert.NotNull(match);
 		Assert.True(match.GetParameters()[0].GetCustomAttributes(typeof(ParamArrayAttribute), false).Any(),
 			"Expected the params overload to be selected.");
@@ -102,7 +102,7 @@ public class UserDataOverloadResolverTests
 	{
 		var match = UserDataOverloadResolver.ResolveOverload(
 			Methods,
-			new LuaValue[] { new LuaNumber(1), new LuaNumber(2), new LuaNumber(3), new LuaNumber(4), new LuaNumber(5) },
+			new LuaValue[] { new LuaValue(1), new LuaValue(2), new LuaValue(3), new LuaValue(4), new LuaValue(5) },
 			out _);
 		Assert.NotNull(match); // params can handle it
 	}
@@ -121,27 +121,27 @@ public class UserDataOverloadResolverTests
 	[Fact]
 	public void IsCompatible_NilWithReferenceType_ReturnsTrue()
 	{
-		Assert.True(UserDataOverloadResolver.IsCompatible(LuaNil.Instance, typeof(string), out var cost));
+		Assert.True(UserDataOverloadResolver.IsCompatible(LuaValue.Nil, typeof(string), out var cost));
 		Assert.Equal(1, cost);
 	}
 
 	[Fact]
 	public void IsCompatible_NilWithValueType_ReturnsFalse()
 	{
-		Assert.False(UserDataOverloadResolver.IsCompatible(LuaNil.Instance, typeof(int), out _));
+		Assert.False(UserDataOverloadResolver.IsCompatible(LuaValue.Nil, typeof(int), out _));
 	}
 
 	[Fact]
 	public void IsCompatible_NilWithNullable_ReturnsTrue()
 	{
-		Assert.True(UserDataOverloadResolver.IsCompatible(LuaNil.Instance, typeof(int?), out _));
+		Assert.True(UserDataOverloadResolver.IsCompatible(LuaValue.Nil, typeof(int?), out _));
 	}
 
 	[Fact]
 	public void IsCompatible_BoolWithBool_ReturnsTrue()
 	{
 		Assert.True(UserDataOverloadResolver.IsCompatible(
-			LuaBoolean.FromBoolean(true), typeof(bool), out var cost));
+			LuaValue.FromBoolean(true), typeof(bool), out var cost));
 		Assert.Equal(1, cost);
 	}
 
@@ -149,7 +149,7 @@ public class UserDataOverloadResolverTests
 	public void IsCompatible_NumberWithDouble_ReturnsTrue()
 	{
 		Assert.True(UserDataOverloadResolver.IsCompatible(
-			new LuaNumber(3.14), typeof(double), out var cost));
+			new LuaValue(3.14), typeof(double), out var cost));
 		Assert.Equal(1, cost);
 	}
 
@@ -157,7 +157,7 @@ public class UserDataOverloadResolverTests
 	public void IsCompatible_NumberWithInt_ReturnsTrue()
 	{
 		Assert.True(UserDataOverloadResolver.IsCompatible(
-			new LuaNumber(42.0), typeof(int), out var cost));
+			new LuaValue(42.0), typeof(int), out var cost));
 		Assert.Equal(2, cost); // conversion cost
 	}
 
@@ -165,7 +165,7 @@ public class UserDataOverloadResolverTests
 	public void IsCompatible_StringWithString_ReturnsTrue()
 	{
 		Assert.True(UserDataOverloadResolver.IsCompatible(
-			new LuaString("test"), typeof(string), out var cost));
+			new LuaValue("test"), typeof(string), out var cost));
 		Assert.Equal(1, cost);
 	}
 
@@ -189,7 +189,7 @@ public class UserDataOverloadResolverTests
 	[Fact]
 	public void IsCompatible_FunctionWithDelegate_ReturnsTrue()
 	{
-		var func = new LuaCallbackFunction((ctx, args) => LuaTuple.Empty, "test");
+		var func = new LuaCallbackFunction((ctx, args) => [], "test");
 		Assert.True(UserDataOverloadResolver.IsCompatible(
 			func, typeof(Action), out var cost));
 		Assert.Equal(5, cost);
@@ -202,11 +202,11 @@ public class UserDataOverloadResolverTests
 	{
 		// Any LuaValue is compatible with LuaCallingContext — it's injected automatically.
 		Assert.True(UserDataOverloadResolver.IsCompatible(
-			LuaNil.Instance, typeof(LuaCallingContext), out var cost));
+			LuaValue.Nil, typeof(LuaCallingContext), out var cost));
 		Assert.Equal(0, cost);
 
 		Assert.True(UserDataOverloadResolver.IsCompatible(
-			new LuaNumber(42), typeof(LuaCallingContext), out cost));
+			new LuaValue(42), typeof(LuaCallingContext), out cost));
 		Assert.Equal(0, cost);
 	}
 
@@ -214,7 +214,7 @@ public class UserDataOverloadResolverTests
 	public void IsCompatible_CancellationTokenType_ReturnsTrueWithZeroCost()
 	{
 		Assert.True(UserDataOverloadResolver.IsCompatible(
-			LuaNil.Instance, typeof(CancellationToken), out var cost));
+			LuaValue.Nil, typeof(CancellationToken), out var cost));
 		Assert.Equal(0, cost);
 	}
 
@@ -246,7 +246,7 @@ public class UserDataOverloadResolverTests
 	public void ResolveOverload_HiddenParams_WithOneArg_SelectsMostHidden()
 	{
 		// All 4 methods accept a single int. The ones with more hidden params should be preferred.
-		var args = new LuaValue[] { new LuaNumber(42) };
+		var args = new LuaValue[] { new LuaValue(42) };
 		var match = UserDataOverloadResolver.ResolveOverload(HiddenMethods, args, out var score);
 
 		Assert.NotNull(match);
@@ -263,7 +263,7 @@ public class UserDataOverloadResolverTests
 		var ctx = CreateTestContext();
 		var method = FindHiddenMethod("Process", hiddenCount: 2, explicitCount: 1);
 		var pars = method.GetParameters();
-		var args = new LuaValue[] { new LuaNumber(42) };
+		var args = new LuaValue[] { new LuaValue(42) };
 
 		var result = UserDataOverloadResolver.PrepareCallArguments(ctx, method, pars, args, argOffset: 0);
 
@@ -281,7 +281,7 @@ public class UserDataOverloadResolverTests
 		// Instance-style: args[0] is UserData (self), args[1] is the real arg
 		var method = FindHiddenMethod("Process", hiddenCount: 2, explicitCount: 1);
 		var pars = method.GetParameters();
-		var args = new LuaValue[] { new LuaUserData("self"), new LuaNumber(99) };
+		var args = new LuaValue[] { new LuaUserData("self"), new LuaValue(99) };
 
 		var result = UserDataOverloadResolver.PrepareCallArguments(ctx, method, pars, args, argOffset: 1);
 
@@ -299,7 +299,7 @@ public class UserDataOverloadResolverTests
 		var method = FindHiddenMethod("Process", hiddenCount: 2, explicitCount: 1);
 		var pars = method.GetParameters();
 		// Extra explicit args are ignored (only 1 explicit param in method)
-		var args = new LuaValue[] { new LuaNumber(10), new LuaNumber(20) };
+		var args = new LuaValue[] { new LuaValue(10), new LuaValue(20) };
 
 		var result = UserDataOverloadResolver.PrepareCallArguments(ctx, method, pars, args, argOffset: 0);
 
@@ -313,7 +313,7 @@ public class UserDataOverloadResolverTests
 	public void ResolveOverload_HiddenParams_WithTooManyExplicitArgs_ReturnsNull()
 	{
 		// None of the methods accept 2 explicit ints
-		var args = new LuaValue[] { new LuaNumber(1), new LuaNumber(2) };
+		var args = new LuaValue[] { new LuaValue(1), new LuaValue(2) };
 		var match = UserDataOverloadResolver.ResolveOverload(HiddenMethods, args, out _);
 
 		Assert.Null(match);
@@ -340,7 +340,7 @@ public class UserDataOverloadResolverTests
 		Assert.NotNull(method);
 
 		var pars = method.GetParameters();
-		var args = new LuaValue[] { new LuaNumber(10), new LuaNumber(20) };
+		var args = new LuaValue[] { new LuaValue(10), new LuaValue(20) };
 		var result = UserDataOverloadResolver.PrepareCallArguments(null!, method, pars, args, argOffset: 0);
 
 		Assert.Equal(2, result.Length);
@@ -357,7 +357,7 @@ public class UserDataOverloadResolverTests
 
 		var pars = method.GetParameters();
 		// args[0] is the userdata (self), args[1] is the real arg
-		var args = new LuaValue[] { new LuaUserData("ignored"), new LuaString("real") };
+		var args = new LuaValue[] { new LuaUserData("ignored"), new LuaValue("real") };
 		var result = UserDataOverloadResolver.PrepareCallArguments(null!, method, pars, args, argOffset: 1);
 
 		Assert.Single(result);
@@ -372,7 +372,7 @@ public class UserDataOverloadResolverTests
 		Assert.NotNull(method);
 
 		var pars = method.GetParameters();
-		var args = new LuaValue[] { new LuaNumber(1), new LuaNumber(2), new LuaNumber(3) };
+		var args = new LuaValue[] { new LuaValue(1), new LuaValue(2), new LuaValue(3) };
 		var result = UserDataOverloadResolver.PrepareCallArguments(null!, method, pars, args, argOffset: 0);
 
 		// First param is the params int[] — should contain all args

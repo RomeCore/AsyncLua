@@ -13,11 +13,11 @@ public class CallSugarTests
 
 	private static LuaValue Run(string code) => CreateState().Execute(code)[0];
 
-	private static double Number(string code) => Assert.IsType<LuaNumber>(Run(code)).Value;
+	private static double Number(string code) => Run(code).Number();
 
-	private static string Text(string code) => Assert.IsType<LuaString>(Run(code)).Value;
+	private static string Text(string code) => Run(code).Str();
 
-	private static bool Flag(string code) => Assert.IsType<LuaBoolean>(Run(code)).Value;
+	private static bool Flag(string code) => Run(code).Bool();
 
 	/// <summary>
 	/// Checks whether the parser accepts the code, through <c>load</c>: it answers nil for anything it refuses.

@@ -22,8 +22,8 @@ namespace AsyncLua.Values
 		/// </summary>
 		/// <param name="context">The calling context, providing access to the Lua runtime.</param>
 		/// <param name="args">The arguments passed to the function.</param>
-		/// <returns>A value or array of values returned by the function.</returns>
-		public delegate LuaTuple CallbackDelegate(LuaCallingContext context, LuaValue[] args);
+		/// <returns>The values returned by the function.</returns>
+		public delegate LuaValue[] CallbackDelegate(LuaCallingContext context, LuaValue[] args);
 
 		/// <summary>
 		/// Delegate signature for C#-implemented Lua async functions.
@@ -32,7 +32,7 @@ namespace AsyncLua.Values
 		/// <param name="context">The calling context, providing access to the Lua runtime.</param>
 		/// <param name="args">The arguments passed to the function.</param>
 		/// <returns>A task that resolves to the function's return values.</returns>
-		public delegate Task<LuaTuple> AsyncCallbackDelegate(LuaCallingContext context, LuaValue[] args);
+		public delegate Task<LuaValue[]> AsyncCallbackDelegate(LuaCallingContext context, LuaValue[] args);
 
 		private readonly AsyncCallbackDelegate _callback;
 		private readonly string? _name;
@@ -54,7 +54,6 @@ namespace AsyncLua.Values
 				new AsyncCallbackDelegate((ctx, args) => Task.FromResult(callback(ctx, args)));
 			_name = name;
 			IsAsync = isAsync;
-
 		}
 
 		/// <summary>
@@ -82,7 +81,7 @@ namespace AsyncLua.Values
 		/// interpreter converts it there. Wrapping the task here would add an await layer between
 		/// a coroutine and its resume handshake.
 		/// </remarks>
-		public override Task<LuaTuple> InvokeAsync(LuaCallingContext context, params LuaValue[] args)
+		public override Task<LuaValue[]> InvokeAsync(LuaCallingContext context, params LuaValue[] args)
 		{
 			try
 			{
@@ -126,19 +125,19 @@ namespace AsyncLua.Values
 				throw new ArgumentNullException(nameof(func));
 
 			return new LuaCallbackFunction(
-				(ctx, args) => new LuaTuple(func(args)),
+				(ctx, args) => [func(args)],
 				name);
 		}
 
 		/// <summary>
 		/// Creates a <see cref="LuaCallbackFunction"/> from a synchronous delegate
-		/// that returns multiple <see cref="LuaValue"/> objects as a <see cref="LuaTuple"/>.
+		/// that returns multiple <see cref="LuaValue"/> objects.
 		/// </summary>
 		/// <param name="func">The synchronous callback.</param>
 		/// <param name="name">An optional display name for debugging.</param>
 		/// <returns>A new <see cref="LuaCallbackFunction"/>.</returns>
 		public static LuaCallbackFunction From(
-			Func<LuaValue[], LuaTuple> func,
+			Func<LuaValue[], LuaValue[]> func,
 			string? name = null)
 		{
 			if (func is null)
@@ -164,19 +163,19 @@ namespace AsyncLua.Values
 				throw new ArgumentNullException(nameof(func));
 
 			return new LuaCallbackFunction(
-				async (ctx, args) => new LuaTuple(await func(args)),
+				async (ctx, args) => [await func(args)],
 				name);
 		}
 
 		/// <summary>
 		/// Creates a <see cref="LuaCallbackFunction"/> from an asynchronous delegate
-		/// that returns multiple <see cref="LuaValue"/> objects as a <see cref="LuaTuple"/>.
+		/// that returns multiple <see cref="LuaValue"/> objects.
 		/// </summary>
 		/// <param name="func">The asynchronous callback.</param>
 		/// <param name="name">An optional display name for debugging.</param>
 		/// <returns>A new <see cref="LuaCallbackFunction"/>.</returns>
 		public static LuaCallbackFunction FromAsync(
-			Func<LuaValue[], Task<LuaTuple>> func,
+			Func<LuaValue[], Task<LuaValue[]>> func,
 			string? name = null)
 		{
 			if (func is null)
@@ -201,7 +200,7 @@ namespace AsyncLua.Values
 				throw new ArgumentNullException(nameof(func));
 
 			return new LuaCallbackFunction(
-				(ctx, args) => new LuaTuple(func()),
+				(ctx, args) => [func()],
 				name);
 		}
 
@@ -219,7 +218,7 @@ namespace AsyncLua.Values
 				throw new ArgumentNullException(nameof(func));
 
 			return new LuaCallbackFunction(
-				async (ctx, args) => new LuaTuple(await func()),
+				async (ctx, args) => [await func()],
 				name);
 		}
 	}

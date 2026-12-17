@@ -63,7 +63,7 @@ public class PipelineBenchmarks
     /// Requires a pre-compiled function prototype.
     /// </summary>
     [Benchmark]
-    public LuaTuple ExecuteOnly()
+    public Values.LuaValue[] ExecuteOnly()
     {
         return AsyncLuaInterpreter.Call(_preCompiledPrototype, _callingContext);
     }
@@ -72,7 +72,7 @@ public class PipelineBenchmarks
     /// Full pipeline: parse → compile → execute (as in LuaState.Execute).
     /// </summary>
     [Benchmark]
-    public LuaTuple FullPipeline()
+    public Values.LuaValue[] FullPipeline()
     {
         var block = _parser.Parse(Code);
         var proto = AsyncLuaCompiler.Compile(block);
