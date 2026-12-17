@@ -675,6 +675,7 @@ namespace AsyncLua.Compiling
 			int limitReg = baseReg + 1;
 			int stepReg = baseReg + 2;
 			_nextRegister = Math.Max(_nextRegister, baseReg + 3);
+			NoteRegisterUse(stepReg);
 
 			// Compile start, limit, step.
 			CompileExpression(node.Start, varReg);
@@ -718,6 +719,7 @@ namespace AsyncLua.Compiling
 			//   R[base+3..base+5] = backup area
 			int baseReg = AllocateRegister();
 			_nextRegister = Math.Max(_nextRegister, baseReg + 6);
+			NoteRegisterUse(baseReg + 5);
 
 			int exprCount = node.Expressions.Length;
 			int slotsToFill = Math.Min(exprCount, 3);
@@ -889,6 +891,7 @@ namespace AsyncLua.Compiling
 			for (int i = 0; i < node.Parameters.Length; i++)
 				childCompiler._locals[node.Parameters[i].Name] = implicitSelf + i;
 			childCompiler._nextRegister = totalParams;
+			childCompiler.NoteRegisterUse(totalParams - 1);
 
 			childCompiler.CompileBlock(node.Body);
 			childCompiler.EmitReturn();
@@ -936,6 +939,7 @@ namespace AsyncLua.Compiling
 			for (int i = 0; i < node.Parameters.Length; i++)
 				childCompiler._locals[node.Parameters[i].Name] = implicitSelf + i;
 			childCompiler._nextRegister = totalParams;
+			childCompiler.NoteRegisterUse(totalParams - 1);
 
 			childCompiler.CompileBlock(node.Body);
 			childCompiler.EmitReturn();
@@ -1395,6 +1399,14 @@ namespace AsyncLua.Compiling
 		{
 			Emit(OpCode.NEWTABLE, (byte)destReg);
 
+			// Every field writes straight into the table, so one value and one key slot
+			// are reused for the whole constructor. Without the reuse a constructor of N
+			// fields consumes 2N registers and hits the 256-register ceiling at ~128.
+			int savedTop = _nextRegister;
+			int valueReg = AllocateRegister();
+			int keyReg = AllocateRegister();
+			int perPairTop = _nextRegister;
+
 			int arrayIndex = 1;
 			for (int idx = 0; idx < node.Pairs.Length; idx++)
 			{
@@ -1406,7 +1418,6 @@ namespace AsyncLua.Compiling
 				bool canExpand = isLast && pair.Key is null &&
 					(pair.Value is FunctionCallNode || pair.Value is VarArgumentNode);
 
-				int valueReg = AllocateRegister();
 				// Only an expanding trailing field may keep its multiple results;
 				// every other field is truncated to one value.
 				if (canExpand)
@@ -1435,7 +1446,6 @@ namespace AsyncLua.Compiling
 				else if (pair.Key is null)
 				{
 					// Array element: t[arrayIndex] = value.
-					int keyReg = AllocateRegister();
 					Emit(OpCode.MOVE, (byte)keyReg,
 						(ushort)GetConstantIndex(new LuaValue(arrayIndex)), flags: OpFlags.KB);
 					Emit(OpCode.SETTABLE, (byte)destReg, (ushort)keyReg, (ushort)valueReg);
@@ -1444,11 +1454,15 @@ namespace AsyncLua.Compiling
 				else
 				{
 					// Named element: t[key] = value.
-					int keyReg = AllocateRegister();
 					CompileExpression(pair.Key, keyReg);
 					Emit(OpCode.SETTABLE, (byte)destReg, (ushort)keyReg, (ushort)valueReg);
 				}
+
+				// Expression temporaries are dead once the field is stored: reuse their slots.
+				_nextRegister = perPairTop;
 			}
+
+			_nextRegister = savedTop;
 		}
 
 		// ── Function expression ─────────────────────────────────────────
@@ -1466,6 +1480,7 @@ namespace AsyncLua.Compiling
 			for (int i = 0; i < node.Parameters.Length; i++)
 				childCompiler._locals[node.Parameters[i].Name] = i;
 			childCompiler._nextRegister = node.Parameters.Length;
+			childCompiler.NoteRegisterUse(node.Parameters.Length - 1);
 
 			childCompiler.CompileBlock(node.Body);
 			childCompiler.EmitReturn();
@@ -1532,9 +1547,17 @@ namespace AsyncLua.Compiling
 					"Register allocation overflow: function requires more than 256 registers. " +
 					"Consider splitting complex expressions into smaller statements, " +
 					"or reducing the number of simultaneously live local variables.");
+			NoteRegisterUse(reg);
+			return reg;
+		}
+
+		/// <summary>
+		/// Records that a register slot is used when the slot was reserved without <see cref="AllocateRegister"/>.
+		/// </summary>
+		private void NoteRegisterUse(int reg)
+		{
 			if (reg > _maxRegUsed)
 				_maxRegUsed = reg;
-			return reg;
 		}
 
 		// ═══════════════════════════════════════════════════════════════
