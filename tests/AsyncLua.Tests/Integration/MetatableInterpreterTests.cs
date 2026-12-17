@@ -6,7 +6,7 @@ using AsyncLua.Values;
 namespace AsyncLua.Tests.Integration;
 
 /// <summary>
-/// Tests for metatable support in Default (Relaxed) and Aggressive modes.
+/// Tests for metatable support.
 /// </summary>
 public class MetatableInterpreterTests
 {
@@ -97,18 +97,18 @@ public class MetatableInterpreterTests
 	}
 
 
-	private static LuaCallingContext CreateContext(MetatableMode mode = MetatableMode.Default)
+	private static LuaCallingContext CreateContext()
 	{
 		var state = CreateState();
-		return state.CreateContext(settings: new InterpreterSettings { MetatableMode = mode });
+		return state.CreateContext();
 	}
 
-	private static LuaTuple CompileAndExecute(string code, MetatableMode mode = MetatableMode.Default)
+	private static LuaTuple CompileAndExecute(string code)
 	{
 		var parser = new AsyncLuaParser();
 		var block = parser.Parse(code);
 		var prototype = AsyncLuaCompiler.Compile(block, sourceName: "test");
-		var context = CreateContext(mode);
+		var context = CreateContext();
 		return AsyncLuaInterpreter.Call(prototype, context);
 	}
 
@@ -433,7 +433,7 @@ public class MetatableInterpreterTests
 				return new LuaTuple(target);
 			}, "setup_add_mt"));
 
-		var context = state.CreateContext(settings: new InterpreterSettings { MetatableMode = MetatableMode.Default });
+		var context = state.CreateContext();
 
 		var parser = new AsyncLuaParser();
 		var block = parser.Parse(@"
@@ -449,172 +449,6 @@ public class MetatableInterpreterTests
 		Assert.Equal(30.0, Assert.IsType<LuaNumber>(result.First).Value);
 	}
 
-
-	// ═══════════════════════════════════════════════════════════════
-	// Aggressive mode tests
-	// ═══════════════════════════════════════════════════════════════
-
-	[Fact]
-	public void Aggressive_Add_MetatableOnNumber()
-	{
-		// In Aggressive mode, __add on numbers should work via metatable.
-		var result = CompileAndExecute(@"
-			local mt = {
-				__add = function(a, b)
-					return a + b + 100  -- custom behaviour
-				end
-			}
-			local num = 10
-			setmetatable(num, mt)
-			return num + 20
-		", MetatableMode.Aggressive);
-		// With metatable on number 0, __add should be called.
-		Assert.Equal(130.0, Assert.IsType<LuaNumber>(result.First).Value);
-	}
-
-	[Fact]
-	public void Aggressive_Index_OnString()
-	{
-		// In Aggressive mode, strings can have __index.
-		var result = CompileAndExecute(@"
-			local proto = { length = function(s) return #s end }
-			local mt = { __index = proto }
-			local s = 'hello'
-			setmetatable(s, mt)
-			return s.length
-		", MetatableMode.Aggressive);
-		// __index on string should return proto.length (a function).
-		Assert.IsAssignableFrom<LuaFunction>(result.First);
-	}
-
-	[Fact]
-	public void Aggressive_Call_OnString()
-	{
-		// In Aggressive mode, __call on strings.
-		var result = CompileAndExecute(@"
-			local mt = {
-				__call = function(s, a, b) return a + b + #s end
-			}
-			setmetatable('test', mt)
-			return ('test')(10, 20)
-		", MetatableMode.Aggressive);
-		// "test" has length 4, so 10 + 20 + 4 = 34
-		Assert.Equal(34.0, Assert.IsType<LuaNumber>(result.First).Value);
-	}
-
-	[Fact]
-	public void Aggressive_Len_OnString()
-	{
-		// In Aggressive mode, __len on strings can override.
-		var result = CompileAndExecute(@"
-			local mt = {
-				__len = function(s) return 99 end
-			}
-			local s = 'hello'
-			setmetatable(s, mt)
-			return #s
-		", MetatableMode.Aggressive);
-		// Should use __len from metatable, not actual string length.
-		Assert.Equal(99.0, Assert.IsType<LuaNumber>(result.First).Value);
-	}
-
-	[Fact]
-	public void Aggressive_Eq_DifferentTypes()
-	{
-		// In Aggressive mode, __eq can be used even for different types.
-		var result = CompileAndExecute(@"
-			local mt_string = {
-				__eq = function(a, b) return tostring(a) == tostring(b) end
-			}
-			setmetatable('42', mt_string)
-			-- Compare string '42' with number 42 with Aggressive metatable.
-			local s = '42'
-			local n = 42
-			-- In Aggressive mode, the string's __eq is called.
-			return s == n
-		", MetatableMode.Aggressive);
-		// '42' == 42 via __eq → true
-		Assert.Equal(LuaBoolean.True, result.First);
-	}
-
-	[Fact]
-	public void Aggressive_Eq_DifferentTypes_False()
-	{
-		var result = CompileAndExecute(@"
-			local mt_string = {
-				__eq = function(a, b)
-					if type(a) == type(b) then return a == b
-					else return tostring(a) == tostring(b) end
-				end
-			}
-			setmetatable('hello', mt_string)
-			return 'hello' == 'world', 'hello' == 42
-		", MetatableMode.Aggressive);
-		Assert.Equal(LuaBoolean.False, result[0]);
-		Assert.Equal(LuaBoolean.False, result[1]); // 'hello' != '42'
-	}
-
-	[Fact]
-	public void Aggressive_NewIndex_OnString()
-	{
-		// In Aggressive mode, __newindex can be set on strings.
-		var result = CompileAndExecute(@"
-			local storage = {}
-			local mt = {
-				__newindex = function(tbl, key, value)
-					storage[key] = value
-				end
-			}
-			local s = 'some string'
-			setmetatable(s, mt)
-			s.fake_key = 42
-			return storage.fake_key
-		", MetatableMode.Aggressive);
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
-	}
-
-	[Fact]
-	public void Aggressive_Concat_OnNumbers()
-	{
-		// In Aggressive mode, __concat on numbers.
-		var result = CompileAndExecute(@"
-			local mt = {
-				__concat = function(a, b) return (a * 10) + b end
-			}
-			local n = 1
-			setmetatable(n, mt)
-			return n .. 2
-		", MetatableMode.Aggressive);
-		// 1*10 + 2 = 12
-		Assert.Equal(12.0, Assert.IsType<LuaNumber>(result.First).Value);
-	}
-
-	[Fact]
-	public void Aggressive_DefaultMode_Fallthrough()
-	{
-		// If Aggressive mode is set but no metamethod exists, should fall back to normal behaviour.
-		var result = CompileAndExecute(@"
-			return 10 + 20
-		", MetatableMode.Aggressive);
-		// No metatables involved, should work normally.
-		Assert.Equal(30.0, Assert.IsType<LuaNumber>(result.First).Value);
-	}
-
-	[Fact]
-	public void Aggregate_Unm_OnNumber()
-	{
-		// In Aggressive mode, __unm on numbers.
-		var result = CompileAndExecute(@"
-			local mt = {
-				__unm = function(a) return -(a + 1) end
-			}
-			local n = 5
-			setmetatable(n, mt)
-			return -n
-		", MetatableMode.Aggressive);
-		// -(5 + 1) = -6
-		Assert.Equal(-6.0, Assert.IsType<LuaNumber>(result.First).Value);
-	}
 
 	// ═══════════════════════════════════════════════════════════════
 	// Advanced metatable tests
@@ -810,110 +644,6 @@ public class MetatableInterpreterTests
 	}
 
 	[Fact]
-	public void Advanced_Aggressive_MetatableOnBoolean_Throws()
-	{
-		// Literal types cannot have metatables
-		Assert.Throws<LuaRuntimeException>(() =>
-		{
-			CompileAndExecute(@"
-				local mt = {
-					__add = function(a, b) return 'bool_add' end
-				}
-				setmetatable(true, mt)
-				return true + false
-			", MetatableMode.Aggressive);
-		});
-	}
-
-	[Fact]
-	public void Advanced_Aggressive_MetatableOnFunction_Call()
-	{
-		// In Aggressive mode, __call on a function that is NOT callable by default...
-		// Actually functions ARE callable. __call on a function would be a fallback
-		// if the function itself is called. But since it's already a function,
-		// __call is not needed. Let's test __add on a function instead.
-		var result = CompileAndExecute(@"
-			local mt = {
-				__add = function(a, b) return 'func_add' end
-			}
-			local f = function() return 1 end
-			setmetatable(f, mt)
-			return f + 0
-		", MetatableMode.Aggressive);
-		Assert.Equal("func_add", Assert.IsType<LuaString>(result.First).Value);
-	}
-
-	[Fact]
-	public void Advanced_RecursionPrevention_BinaryMetamethod()
-	{
-		// Verify that a binary metamethod does NOT recurse infinitely
-		// when the metamethod itself uses the same operator on the operands.
-		var result = CompileAndExecute(@"
-			local calls = 0
-			local mt = {
-				__add = function(a, b)
-					calls = calls + 1
-					-- This a + b should use RAW number addition, not __add again.
-					return a + b + 1
-				end
-			}
-			local n = 10
-			setmetatable(n, mt)
-			local r = n + 20
-			return r, calls
-		", MetatableMode.Aggressive);
-		// __add(10, 20) → a + b + 1 = 10 + 20 + 1 = 31, calls = 1.
-		Assert.Equal(31.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[1]).Value); // called exactly once
-	}
-
-	[Fact]
-	public void Advanced_RecursionPrevention_UnaryMetamethod()
-	{
-		// Verify that a unary metamethod does NOT recurse when it uses
-		// the same operator on the operand.
-		var result = CompileAndExecute(@"
-			local calls = 0
-			local mt = {
-				__unm = function(a)
-					calls = calls + 1
-					return -(a + 1)
-				end
-			}
-			local n = 5
-			setmetatable(n, mt)
-			local r = -n
-			return r, calls
-		", MetatableMode.Aggressive);
-		// __unm(5) → -(5 + 1) = -6, calls = 1.
-		Assert.Equal(-6.0, Assert.IsType<LuaNumber>(result[0]).Value);
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[1]).Value);
-	}
-
-	[Fact]
-	public void Advanced_RecursionPrevention_ComparisonMetamethod()
-	{
-		// Verify that __eq does NOT recurse when it uses == on the operands.
-		var result = CompileAndExecute(@"
-			local calls = 0
-			local mt = {
-				__eq = function(a, b)
-					calls = calls + 1
-					-- This a == b should use raw comparison, not __eq again.
-					return a == b
-				end
-			}
-			local s = 'hello'
-			setmetatable(s, mt)
-			local r = s == 'hello'
-			return r, calls
-		", MetatableMode.Aggressive);
-		// __eq('hello', 'hello') → a == b (raw) → true, calls = 1.
-		Assert.Equal(LuaBoolean.True, result[0]);
-		Assert.Equal(1.0, Assert.IsType<LuaNumber>(result[1]).Value);
-	}
-
-	[Fact]
 	public void Advanced_MultipleMetamethods_SameTable()
 	{
 		// One metatable with __add, __sub, __mul, __div all at once.
@@ -946,25 +676,6 @@ public class MetatableInterpreterTests
 			return #t
 		");
 		Assert.Equal(99.0, Assert.IsType<LuaNumber>(result.First).Value);
-	}
-
-	[Fact]
-	public void Advanced_Aggressive_Boolean_ThrowsOnChange()
-	{
-		// Literal types cannot have metatables
-		Assert.Throws<LuaRuntimeException>(() =>
-		{
-			var result = CompileAndExecute(@"
-				local mtAll = {
-					__eq = function(a, b) return tostring(a) == tostring(b) end
-				}
-				local s = 'true'
-				local b = true
-				setmetatable(s, mtAll)
-				setmetatable(b, mtAll)
-				return s == b, s == 'true', b == true
-			", MetatableMode.Aggressive);
-		});
 	}
 
 	[Fact]
@@ -1026,28 +737,4 @@ public class MetatableInterpreterTests
 		Assert.Contains("non-number", ex.Message, StringComparison.OrdinalIgnoreCase);
 	}
 
-	[Fact]
-	public void Advanced_AggressiveMode_NoMetamethod_FallsThrough()
-	{
-		// In Aggressive mode, if no metamethod is set, normal operation proceeds.
-		// Numbers add normally. Tables without __add still fail (because there's
-		// no intrinsic table addition).
-		var result = CompileAndExecute("return 40 + 2", MetatableMode.Aggressive);
-		Assert.Equal(42.0, Assert.IsType<LuaNumber>(result.First).Value);
-	}
-
-	[Fact]
-	public void Aggressive_Bitwise_OnNumber()
-	{
-		// In Aggressive mode, bitwise ops on numbers with metatable.
-		var result = CompileAndExecute(@"
-			local mt = {
-				__bor = function(a, b) return a + b end  -- reinterpret OR as ADD
-			}
-			setmetatable(0, mt)
-			return 1 | 2
-		", MetatableMode.Aggressive);
-		// 1 + 2 = 3
-		Assert.Equal(3.0, Assert.IsType<LuaNumber>(result.First).Value);
-	}
 }

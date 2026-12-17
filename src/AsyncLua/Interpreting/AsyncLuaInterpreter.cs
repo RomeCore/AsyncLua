@@ -80,7 +80,6 @@ namespace AsyncLua.Interpreting
 			if (maxStackSize <= 0)
 				throw new ArgumentException("Max stack size must be greater than zero.", nameof(maxStackSize));
 
-			var metatableMode = context.Settings.MetatableMode;
 			var callStack = new Stack<CallStackFrame>();
 			int pc = 0;
 			int cancellationCheckCountdown = CancellationCheckInterval;
@@ -189,7 +188,7 @@ namespace AsyncLua.Interpreting
 										}
 
 										// Key not found — try __index metamethod.
-										var index = GetMetamethod(context.State, current, LuaMetatableEvent.Index, MetatableMode.Aggressive);
+										var index = GetMetamethod(context.State, current, LuaMetatableEvent.Index);
 										if (index.Type == LuaType.Nil)
 										{
 											// No __index — return nil (or error if not a table or userdata).
@@ -234,22 +233,19 @@ namespace AsyncLua.Interpreting
 									var key = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
 									var value = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
 									var table = registers[inst.A];
-									var mode = context.Settings.MetatableMode;
 
 									if (table is LuaTable tbl)
 									{
-										// In Default mode, __newindex is only invoked if the key does NOT already exist.
-										// In Aggressive mode, always consult __newindex.
+										// __newindex is only invoked when the key does NOT already exist.
 										bool keyExists = tbl.ContainsKey(key);
 
-										if (keyExists && mode != MetatableMode.Aggressive)
+										if (keyExists)
 										{
 											tbl.Set(key, value);
 										}
 										else
 										{
-											// Not a table — try __newindex in Aggressive mode, otherwise error.
-											var newIndex = GetMetamethod(context.State, table, LuaMetatableEvent.NewIndex, MetatableMode.Aggressive);
+											var newIndex = GetMetamethod(context.State, table, LuaMetatableEvent.NewIndex);
 											if (newIndex.Type != LuaType.Nil && newIndex is LuaFunction func)
 											{
 												if (async)
@@ -265,7 +261,7 @@ namespace AsyncLua.Interpreting
 									}
 									else
 									{
-										var newIndex = GetMetamethod(context.State, table, LuaMetatableEvent.NewIndex, MetatableMode.Aggressive);
+										var newIndex = GetMetamethod(context.State, table, LuaMetatableEvent.NewIndex);
 										if (newIndex.Type != LuaType.Nil && newIndex is LuaFunction func)
 										{
 											if (async)
@@ -333,7 +329,7 @@ namespace AsyncLua.Interpreting
 												}
 											}
 
-											var index = GetMetamethod(context.State, current, LuaMetatableEvent.Index, MetatableMode.Aggressive);
+											var index = GetMetamethod(context.State, current, LuaMetatableEvent.Index);
 											if (index.Type == LuaType.Nil)
 											{
 												registers[inst.A] = LuaNil.Instance;
@@ -383,13 +379,13 @@ namespace AsyncLua.Interpreting
 									else
 									{
 										var assignedValue = registers[inst.A];
-										if (targetGlobals.ContainsKey(key) && context.Settings.MetatableMode != MetatableMode.Aggressive)
+										if (targetGlobals.ContainsKey(key))
 										{
 											targetGlobals.Set(key, assignedValue);
 										}
 										else
 										{
-											var newIndex = GetMetamethod(context.State, targetGlobals, LuaMetatableEvent.NewIndex, MetatableMode.Aggressive);
+											var newIndex = GetMetamethod(context.State, targetGlobals, LuaMetatableEvent.NewIndex);
 											if (newIndex.Type != LuaType.Nil && newIndex is LuaFunction newIndexFunc)
 											{
 												if (async)
@@ -523,7 +519,7 @@ namespace AsyncLua.Interpreting
 									LuaTuple results;
 									var awaitable = registers[inst.A];
 
-									var awaitMm = GetMetamethod(context.State, awaitable, LuaMetatableEvent.Await, metatableMode);
+									var awaitMm = GetMetamethod(context.State, awaitable, LuaMetatableEvent.Await);
 									if (awaitMm is LuaFunction awaitFunction)
 									{
 										try
@@ -624,7 +620,7 @@ namespace AsyncLua.Interpreting
 								{
 									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
 									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
-									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.Add, metatableMode, context);
+									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.Add, context);
 									registers[inst.A] = mmResult ?? ArithOp(lhs, rhs, ArithOpKind.Add, inst, frame, pc);
 									pc++;
 									break;
@@ -634,7 +630,7 @@ namespace AsyncLua.Interpreting
 								{
 									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
 									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
-									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.Sub, metatableMode, context);
+									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.Sub, context);
 									registers[inst.A] = mmResult ?? ArithOp(lhs, rhs, ArithOpKind.Sub, inst, frame, pc);
 									pc++;
 									break;
@@ -644,7 +640,7 @@ namespace AsyncLua.Interpreting
 								{
 									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
 									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
-									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.Mul, metatableMode, context);
+									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.Mul, context);
 									registers[inst.A] = mmResult ?? ArithOp(lhs, rhs, ArithOpKind.Mul, inst, frame, pc);
 									pc++;
 									break;
@@ -654,7 +650,7 @@ namespace AsyncLua.Interpreting
 								{
 									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
 									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
-									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.Div, metatableMode, context);
+									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.Div, context);
 									registers[inst.A] = mmResult ?? ArithOp(lhs, rhs, ArithOpKind.Div, inst, frame, pc);
 									pc++;
 									break;
@@ -664,7 +660,7 @@ namespace AsyncLua.Interpreting
 								{
 									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
 									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
-									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.IDiv, metatableMode, context);
+									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.IDiv, context);
 									registers[inst.A] = mmResult ?? ArithOp(lhs, rhs, ArithOpKind.IDiv, inst, frame, pc);
 									pc++;
 									break;
@@ -674,7 +670,7 @@ namespace AsyncLua.Interpreting
 								{
 									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
 									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
-									var mmResult = await TryComparisonMetamethodAsync(lhs, rhs, LuaMetatableEvent.Eq, metatableMode, context);
+									var mmResult = await TryComparisonMetamethodAsync(lhs, rhs, LuaMetatableEvent.Eq, context);
 									registers[inst.A] = mmResult.HasValue
 										? LuaBoolean.FromBoolean(mmResult.Value)
 										: CompareOp(lhs, rhs, CompareOpKind.Eq, inst, frame, pc);
@@ -687,14 +683,14 @@ namespace AsyncLua.Interpreting
 									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
 									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
 									// Try __lt first, then fall back to __le on swapped operands (Lua 5.3 semantics).
-									var mmResult = await TryComparisonMetamethodAsync(lhs, rhs, LuaMetatableEvent.Lt, metatableMode, context);
+									var mmResult = await TryComparisonMetamethodAsync(lhs, rhs, LuaMetatableEvent.Lt, context);
 									if (mmResult.HasValue)
 									{
 										registers[inst.A] = LuaBoolean.FromBoolean(mmResult.Value);
 									}
 									else
 									{
-										var mmLeSwapped = await TryComparisonMetamethodAsync(rhs, lhs, LuaMetatableEvent.Le, metatableMode, context);
+										var mmLeSwapped = await TryComparisonMetamethodAsync(rhs, lhs, LuaMetatableEvent.Le, context);
 										registers[inst.A] = mmLeSwapped.HasValue
 											? LuaBoolean.FromBoolean(!mmLeSwapped.Value)
 											: CompareOp(lhs, rhs, CompareOpKind.Lt, inst, frame, pc);
@@ -708,14 +704,14 @@ namespace AsyncLua.Interpreting
 									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
 									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
 									// Try __le first, then fall back to __lt on swapped operands (Lua 5.3 semantics).
-									var mmResult = await TryComparisonMetamethodAsync(lhs, rhs, LuaMetatableEvent.Le, metatableMode, context);
+									var mmResult = await TryComparisonMetamethodAsync(lhs, rhs, LuaMetatableEvent.Le, context);
 									if (mmResult.HasValue)
 									{
 										registers[inst.A] = LuaBoolean.FromBoolean(mmResult.Value);
 									}
 									else
 									{
-										var mmLtSwapped = await TryComparisonMetamethodAsync(rhs, lhs, LuaMetatableEvent.Lt, metatableMode, context);
+										var mmLtSwapped = await TryComparisonMetamethodAsync(rhs, lhs, LuaMetatableEvent.Lt, context);
 										registers[inst.A] = mmLtSwapped.HasValue
 											? LuaBoolean.FromBoolean(!mmLtSwapped.Value)
 											: CompareOp(lhs, rhs, CompareOpKind.Le, inst, frame, pc);
@@ -729,14 +725,14 @@ namespace AsyncLua.Interpreting
 									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
 									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
 									// GT: try __lt on swapped operands (b < a), then fallback.
-									var mmResult = await TryComparisonMetamethodAsync(rhs, lhs, LuaMetatableEvent.Lt, metatableMode, context);
+									var mmResult = await TryComparisonMetamethodAsync(rhs, lhs, LuaMetatableEvent.Lt, context);
 									if (mmResult.HasValue)
 									{
 										registers[inst.A] = LuaBoolean.FromBoolean(mmResult.Value);
 									}
 									else
 									{
-										var mmLe = await TryComparisonMetamethodAsync(lhs, rhs, LuaMetatableEvent.Le, metatableMode, context);
+										var mmLe = await TryComparisonMetamethodAsync(lhs, rhs, LuaMetatableEvent.Le, context);
 										registers[inst.A] = mmLe.HasValue
 											? LuaBoolean.FromBoolean(!mmLe.Value)
 											: CompareOp(lhs, rhs, CompareOpKind.Gt, inst, frame, pc);
@@ -750,14 +746,14 @@ namespace AsyncLua.Interpreting
 									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
 									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
 									// GE: try __le on swapped operands (b <= a), then fallback.
-									var mmResult = await TryComparisonMetamethodAsync(rhs, lhs, LuaMetatableEvent.Le, metatableMode, context);
+									var mmResult = await TryComparisonMetamethodAsync(rhs, lhs, LuaMetatableEvent.Le, context);
 									if (mmResult.HasValue)
 									{
 										registers[inst.A] = LuaBoolean.FromBoolean(mmResult.Value);
 									}
 									else
 									{
-										var mmLt = await TryComparisonMetamethodAsync(lhs, rhs, LuaMetatableEvent.Lt, metatableMode, context);
+										var mmLt = await TryComparisonMetamethodAsync(lhs, rhs, LuaMetatableEvent.Lt, context);
 										registers[inst.A] = mmLt.HasValue
 											? LuaBoolean.FromBoolean(!mmLt.Value)
 											: CompareOp(lhs, rhs, CompareOpKind.Ge, inst, frame, pc);
@@ -770,7 +766,7 @@ namespace AsyncLua.Interpreting
 								{
 									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
 									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
-									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.Pow, metatableMode, context);
+									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.Pow, context);
 									registers[inst.A] = mmResult ?? ArithOp(lhs, rhs, ArithOpKind.Pow, inst, frame, pc);
 									pc++;
 									break;
@@ -780,7 +776,7 @@ namespace AsyncLua.Interpreting
 								{
 									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
 									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
-									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.Mod, metatableMode, context);
+									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.Mod, context);
 									registers[inst.A] = mmResult ?? ArithOp(lhs, rhs, ArithOpKind.Mod, inst, frame, pc);
 									pc++;
 									break;
@@ -790,7 +786,7 @@ namespace AsyncLua.Interpreting
 								{
 									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
 									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
-									var result = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.Concat, metatableMode, context);
+									var result = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.Concat, context);
 									if (result == null)
 									{
 										// In Lua, only strings and numbers can be concatenated;
@@ -812,7 +808,7 @@ namespace AsyncLua.Interpreting
 							case OpCode.UNM:
 								{
 									var operand = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
-									var result = await TryUnaryMetamethodAsync(operand, LuaMetatableEvent.Unm, metatableMode, context);
+									var result = await TryUnaryMetamethodAsync(operand, LuaMetatableEvent.Unm, context);
 									if (result == null)
 									{
 										if (!operand.TryToNumber(out var value))
@@ -835,7 +831,7 @@ namespace AsyncLua.Interpreting
 							case OpCode.LEN:
 								{
 									var operand = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
-									var result = await TryUnaryMetamethodAsync(operand, LuaMetatableEvent.Len, metatableMode, context);
+									var result = await TryUnaryMetamethodAsync(operand, LuaMetatableEvent.Len, context);
 									if (result == null)
 									{
 										switch (operand.Type)
@@ -862,7 +858,7 @@ namespace AsyncLua.Interpreting
 									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
 									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
 									// NE: try __eq metamethod, then negate.
-									var mmResult = await TryComparisonMetamethodAsync(lhs, rhs, LuaMetatableEvent.Eq, metatableMode, context);
+									var mmResult = await TryComparisonMetamethodAsync(lhs, rhs, LuaMetatableEvent.Eq, context);
 									if (mmResult.HasValue)
 										registers[inst.A] = LuaBoolean.FromBoolean(!mmResult.Value);
 									else
@@ -875,7 +871,7 @@ namespace AsyncLua.Interpreting
 								{
 									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
 									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
-									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.BAnd, metatableMode, context);
+									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.BAnd, context);
 									registers[inst.A] = mmResult ?? BitwiseOp(lhs, rhs, BitwiseOpKind.And, inst, frame, pc);
 									pc++;
 									break;
@@ -885,7 +881,7 @@ namespace AsyncLua.Interpreting
 								{
 									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
 									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
-									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.BOr, metatableMode, context);
+									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.BOr, context);
 									registers[inst.A] = mmResult ?? BitwiseOp(lhs, rhs, BitwiseOpKind.Or, inst, frame, pc);
 									pc++;
 									break;
@@ -895,7 +891,7 @@ namespace AsyncLua.Interpreting
 								{
 									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
 									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
-									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.BXor, metatableMode, context);
+									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.BXor, context);
 									registers[inst.A] = mmResult ?? BitwiseOp(lhs, rhs, BitwiseOpKind.Xor, inst, frame, pc);
 									pc++;
 									break;
@@ -905,7 +901,7 @@ namespace AsyncLua.Interpreting
 								{
 									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
 									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
-									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.ShL, metatableMode, context);
+									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.ShL, context);
 									registers[inst.A] = mmResult ?? BitwiseOp(lhs, rhs, BitwiseOpKind.Shl, inst, frame, pc);
 									pc++;
 									break;
@@ -915,7 +911,7 @@ namespace AsyncLua.Interpreting
 								{
 									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
 									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
-									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.ShR, metatableMode, context);
+									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.ShR, context);
 									registers[inst.A] = mmResult ?? BitwiseOp(lhs, rhs, BitwiseOpKind.Shr, inst, frame, pc);
 									pc++;
 									break;
@@ -1118,8 +1114,7 @@ namespace AsyncLua.Interpreting
 									}
 
 									// ── Not a function — try __call metamethod ──
-									var mode = context.Settings.MetatableMode;
-									var call = GetMetamethod(context.State, func, LuaMetatableEvent.Call, mode);
+									var call = GetMetamethod(context.State, func, LuaMetatableEvent.Call);
 									if (call.Type != LuaType.Nil && call is LuaFunction callFunc)
 									{
 										// Build arguments: metamethod receives (func, ...originalArgs).
@@ -1591,34 +1586,25 @@ namespace AsyncLua.Interpreting
 		// ── Metamethod helpers ─────────────────────────────────────────
 
 		/// <summary>
-		/// Looks up a metamethod handler for the specified event on the given value,
-		/// respecting the current <see cref="MetatableMode"/>.
+		/// Looks up a metamethod handler for the specified event on the given value.
 		/// </summary>
 		/// <param name="value">The value whose metatable to inspect.</param>
 		/// <param name="evt">The metamethod event to look up.</param>
-		/// <param name="mode">The current metatable resolution mode.</param>
 		/// <returns>
 		/// The metamethod handler, or <see cref="LuaNil.Instance"/> if no suitable handler exists.
 		/// </returns>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
-		private static LuaValue GetMetamethod(LuaState state, LuaValue value, LuaString evt, MetatableMode mode)
+		private static LuaValue GetMetamethod(LuaState state, LuaValue value, LuaString evt)
 		{
-			// In Aggressive mode, any type with a metatable can yield a metamethod.
-			// Default (Relaxed) mode: only tables (and userdata) are checked.
-			if (mode == MetatableMode.Aggressive || value.Type == LuaType.Table || value.Type == LuaType.UserData)
-			{
-				// 1. Check the individual metatable (per-object).
-				var mt = value.Metatable;
-				if (mt != null && mt.TryGetValue(evt, out var mtVal))
-					return mtVal;
+			// 1. Check the individual metatable (per-object).
+			var mt = value.Metatable;
+			if (mt != null && mt.TryGetValue(evt, out var mtVal))
+				return mtVal;
 
-				// 2. Fall back to the type-level metatable (shared for the Lua type).
-				if (state.TypeMetatables.TryGetValue(value.Type, out var typeMt)
-					&& typeMt.TryGetValue(evt, out var typeMtVal))
-					return typeMtVal;
-
-				return LuaNil.Instance;
-			}
+			// 2. Fall back to the type-level metatable (shared for the Lua type).
+			if (state.TypeMetatables.TryGetValue(value.Type, out var typeMt)
+				&& typeMt.TryGetValue(evt, out var typeMtVal))
+				return typeMtVal;
 
 			return LuaNil.Instance;
 		}
@@ -1627,11 +1613,11 @@ namespace AsyncLua.Interpreting
 		/// Attempts to invoke a binary metamethod synchronously.
 		/// </summary>
 		private static LuaValue? TryBinaryMetamethod(
-			LuaValue lhs, LuaValue rhs, LuaString evt, MetatableMode mode,
+			LuaValue lhs, LuaValue rhs, LuaString evt,
 			LuaCallingContext context)
 		{
 			// Try left operand first.
-			var mmLhs = GetMetamethod(context.State, lhs, evt, mode);
+			var mmLhs = GetMetamethod(context.State, lhs, evt);
 			if (mmLhs.Type != LuaType.Nil)
 			{
 				if (mmLhs is LuaFunction func)
@@ -1656,7 +1642,7 @@ namespace AsyncLua.Interpreting
 			}
 
 			// Then try right operand.
-			var mmRhs = GetMetamethod(context.State, rhs, evt, mode);
+			var mmRhs = GetMetamethod(context.State, rhs, evt);
 			if (mmRhs.Type != LuaType.Nil)
 			{
 				if (mmRhs is LuaFunction func)
@@ -1685,21 +1671,21 @@ namespace AsyncLua.Interpreting
 		/// Attempts to invoke a binary metamethod (e.g., <c>__add</c>, <c>__sub</c>) asynchronously.
 		/// </summary>
 		private static Task<LuaValue?> TryBinaryMetamethodAsync(
-			LuaValue lhs, LuaValue rhs, LuaString evt, MetatableMode mode,
+			LuaValue lhs, LuaValue rhs, LuaString evt,
 			LuaCallingContext context)
 		{
 			// Fast path: just call the sync version and wrap in Task.
-			return Task.FromResult(TryBinaryMetamethod(lhs, rhs, evt, mode, context));
+			return Task.FromResult(TryBinaryMetamethod(lhs, rhs, evt, context));
 		}
 
 		/// <summary>
 		/// Attempts to invoke a unary metamethod synchronously.
 		/// </summary>
 		private static LuaValue? TryUnaryMetamethod(
-			LuaValue operand, LuaString evt, MetatableMode mode,
+			LuaValue operand, LuaString evt,
 			LuaCallingContext context)
 		{
-			var mm = GetMetamethod(context.State, operand, evt, mode);
+			var mm = GetMetamethod(context.State, operand, evt);
 			if (mm.Type != LuaType.Nil && mm is LuaFunction func)
 			{
 				// Temporarily strip metatable to prevent infinite recursion
@@ -1723,17 +1709,17 @@ namespace AsyncLua.Interpreting
 		/// Attempts to invoke a unary metamethod asynchronously.
 		/// </summary>
 		private static Task<LuaValue?> TryUnaryMetamethodAsync(
-			LuaValue operand, LuaString evt, MetatableMode mode,
+			LuaValue operand, LuaString evt,
 			LuaCallingContext context)
 		{
-			return Task.FromResult(TryUnaryMetamethod(operand, evt, mode, context));
+			return Task.FromResult(TryUnaryMetamethod(operand, evt, context));
 		}
 
 		/// <summary>
 		/// Attempts to invoke a comparison metamethod synchronously.
 		/// </summary>
 		private static bool? TryComparisonMetamethod(
-			LuaValue lhs, LuaValue rhs, LuaString evt, MetatableMode mode,
+			LuaValue lhs, LuaValue rhs, LuaString evt,
 			LuaCallingContext context)
 		{
 			// Helper to safely invoke a comparison metamethod, stripping metatables
@@ -1756,28 +1742,14 @@ namespace AsyncLua.Interpreting
 				}
 			}
 
-			// In Default mode, only invoke if both operands share the same metamethod.
-			if (mode == MetatableMode.Default)
+			// Only invoke if both operands share the same metamethod.
+			var mmLhs = GetMetamethod(context.State, lhs, evt);
+			var mmRhs = GetMetamethod(context.State, rhs, evt);
+			if (mmLhs.Type != LuaType.Nil && ReferenceEquals(mmLhs, mmRhs))
 			{
-				var mmLhs = GetMetamethod(context.State, lhs, evt, mode);
-				var mmRhs = GetMetamethod(context.State, rhs, evt, mode);
-				if (mmLhs.Type != LuaType.Nil && ReferenceEquals(mmLhs, mmRhs))
-				{
-					if (mmLhs is LuaFunction func)
-						return InvokeSafely(func);
-				}
-				return null;
+				if (mmLhs is LuaFunction func)
+					return InvokeSafely(func);
 			}
-
-			// Aggressive mode: try left first, then right.
-			var mmLeft = GetMetamethod(context.State, lhs, evt, MetatableMode.Aggressive);
-			if (mmLeft.Type != LuaType.Nil && mmLeft is LuaFunction funcLeft)
-				return InvokeSafely(funcLeft);
-
-			var mmRight = GetMetamethod(context.State, rhs, evt, MetatableMode.Aggressive);
-			if (mmRight.Type != LuaType.Nil && mmRight is LuaFunction funcRight)
-				return InvokeSafely(funcRight);
-
 			return null;
 		}
 
@@ -1785,10 +1757,10 @@ namespace AsyncLua.Interpreting
 		/// Attempts to invoke a comparison metamethod asynchronously.
 		/// </summary>
 		private static Task<bool?> TryComparisonMetamethodAsync(
-			LuaValue lhs, LuaValue rhs, LuaString evt, MetatableMode mode,
+			LuaValue lhs, LuaValue rhs, LuaString evt,
 			LuaCallingContext context)
 		{
-			return Task.FromResult(TryComparisonMetamethod(lhs, rhs, evt, mode, context));
+			return Task.FromResult(TryComparisonMetamethod(lhs, rhs, evt, context));
 		}
 
 
