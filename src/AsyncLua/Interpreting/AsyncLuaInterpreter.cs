@@ -5,6 +5,11 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using AsyncLua.Values;
+#if NETSTANDARD2_0
+using LuaResultTask = System.Threading.Tasks.Task<AsyncLua.Values.LuaTuple>;
+#else
+using LuaResultTask = System.Threading.Tasks.ValueTask<AsyncLua.Values.LuaTuple>;
+#endif
 
 namespace AsyncLua.Interpreting
 {
@@ -53,7 +58,16 @@ namespace AsyncLua.Interpreting
 		/// </returns>
 		public static Task<LuaTuple> CallAsync(FunctionPrototype function, LuaCallingContext context)
 		{
-			return CallInternal(function, context, async: true);
+			return ToTask(CallInternal(function, context, async: true));
+		}
+
+		private static Task<LuaTuple> ToTask(LuaResultTask result)
+		{
+#if NETSTANDARD2_0
+			return result;
+#else
+			return result.AsTask();
+#endif
 		}
 
 		/// <summary>
@@ -66,29 +80,31 @@ namespace AsyncLua.Interpreting
 			LuaValue[] args,
 			LuaNativeFunction? closure = null)
 		{
-			return CallInternal(function, context, async: true, initialArgs: args, initialClosure: closure);
+			return ToTask(CallInternal(function, context, async: true, initialArgs: args, initialClosure: closure));
 		}
 
-		private static async Task<LuaTuple> CallInternal(
+		private static async LuaResultTask CallInternal(
 			FunctionPrototype function,
 			LuaCallingContext context,
 			bool async,
 			LuaValue[]? initialArgs = null,
-			LuaNativeFunction? initialClosure = null)
+			LuaNativeFunction? initialClosure = null,
+			int depth = 0)
 		{
 			int maxStackSize = context.Settings.MaxStackSize;
 			if (maxStackSize <= 0)
 				throw new ArgumentException("Max stack size must be greater than zero.", nameof(maxStackSize));
 
-			var callStack = new Stack<CallStackFrame>();
 			int pc = 0;
 			int cancellationCheckCountdown = CancellationCheckInterval;
 			var lockedObjects = new Stack<object>();
 			var tryHandlers = new Stack<TryHandlerInfo>();
 
-			var frame = new CallStackFrame(function, returnPC: -1)
+			var frame = new CallStackFrame(function)
 			{
-				Closure = initialClosure
+				Closure = initialClosure,
+				// `load` can bind a chunk to its own _ENV; the call uses the closure's environment then.
+				Globals = initialClosure?.Environment
 			};
 			var registers = frame.Registers;
 			var constants = frame.Function.Constants;
@@ -925,7 +941,6 @@ namespace AsyncLua.Interpreting
 									{
 										CatchPC = catchPC,
 										CatchVarReg = catchReg != 0xFF ? catchReg : null,
-										CallStackDepth = callStack.Count,
 										Used = false
 									});
 									pc++;
@@ -1022,93 +1037,53 @@ namespace AsyncLua.Interpreting
 											break;
 										}
 
-										// ── Synchronous bytecode function ──
-										if (luaFunc is LuaNativeFunction nativeFunc)
+										// ── Synchronous call (bytecode function or C# callback) ──
+										if (luaFunc is LuaNativeFunction && depth >= maxStackSize)
+											throw RuntimeError("Call stack overflow.", frame.Function, pc - 1);
+
+										try
 										{
-											// Push a new call frame for bytecode execution.
-											if (callStack.Count >= maxStackSize)
-												throw RuntimeError("Call stack overflow.", frame.Function, pc - 1);
-
-											callStack.Push(frame);
-											var newFrame = new CallStackFrame(
-												nativeFunc.Prototype,
-												returnPC: pc,
-												resultBase: inst.A,
-												resultCount: inst.C)
+											LuaTuple results;
+											if (luaFunc is LuaNativeFunction nativeFunc)
 											{
-												Closure = nativeFunc,
-												Globals = nativeFunc.Environment
-											};
-
-											// Copy arguments to new frame registers.
-											var newRegs = newFrame.Registers;
-											int copyCount = Math.Min(argCount, newRegs.Length);
-											for (int i = 0; i < copyCount; i++)
-												newRegs[i] = args[i];
-											// Pad rest with nil.
-											for (int i = copyCount; i < newRegs.Length; i++)
-												newRegs[i] = LuaNil.Instance;
-											newFrame.RegisterTop = copyCount;
-
-											// If the function is vararg, store extra arguments in VarArgs.
-											if (nativeFunc.Prototype.IsVararg)
-											{
-												byte fixedCount = nativeFunc.Prototype.ParameterCount;
-												int extraCount = argCount - fixedCount;
-												if (extraCount > 0)
-												{
-													var varArgs = new LuaValue[extraCount];
-													for (int i = 0; i < extraCount; i++)
-														varArgs[i] = args[fixedCount + i];
-													newFrame.VarArgs = varArgs;
-												}
-												else
-												{
-													newFrame.VarArgs = Array.Empty<LuaValue>();
-												}
+												// Bytecode functions recurse on the C# stack instead of pushing a frame.
+												results = await CallInternal(
+													nativeFunc.Prototype, context, async, args, nativeFunc, depth + 1);
 											}
-											frame = newFrame;
-											registers = newRegs;
-											constants = nativeFunc.Prototype.Constants;
-											instructions = nativeFunc.Prototype.Instructions;
-											pc = 0;
+											else if (async)
+											{
+												// ── C# callback function ──
+												results = await luaFunc.InvokeAsync(context, args);
+											}
+											else
+											{
+												results = luaFunc.Invoke(context, args);
+											}
+
+											// Store results in R[A]..R[A + effectiveWant - 1].
+											// C=0 means "accept all results" (Lua multiple-return convention).
+											int effectiveWant = wantResults == 0 ? results.Count : wantResults;
+											int storeCount = Math.Min(results.Count, effectiveWant);
+											// Bound writes to available register space.
+											int callMaxWrite = registers.Length - inst.A;
+											if (storeCount > callMaxWrite)
+												storeCount = callMaxWrite;
+											if (effectiveWant > callMaxWrite)
+												effectiveWant = callMaxWrite;
+											for (int i = 0; i < storeCount; i++)
+												registers[inst.A + i] = results[i];
+											// Pad with nil if fewer results than expected.
+											for (int i = storeCount; i < effectiveWant; i++)
+												registers[inst.A + i] = LuaNil.Instance;
+
+											// Publish the exact top for multret consumers, but only when the
+											// caller asked for all results (C=0).
+											if (inst.C == 0)
+												frame.RegisterTop = inst.A + storeCount;
 										}
-										else
+										catch (LuaRuntimeException ex) when (!ex.HasPosition && ex.AddPosition)
 										{
-											try
-											{
-												// ── Synchronous C# callback function ──
-												LuaTuple results;
-												if (async)
-													results = await luaFunc.InvokeAsync(context, args);
-												else
-													results = luaFunc.Invoke(context, args);
-
-												// Store results in R[A]..R[A + effectiveWant - 1].
-												// C=0 means "accept all results" (Lua multiple-return convention).
-												int effectiveWant = wantResults == 0 ? results.Count : wantResults;
-												int storeCount = Math.Min(results.Count, effectiveWant);
-												// Bound writes to available register space.
-												int callMaxWrite = registers.Length - inst.A;
-												if (storeCount > callMaxWrite)
-													storeCount = callMaxWrite;
-												if (effectiveWant > callMaxWrite)
-													effectiveWant = callMaxWrite;
-												for (int i = 0; i < storeCount; i++)
-													registers[inst.A + i] = results[i];
-												// Pad with nil if fewer results than expected.
-												for (int i = storeCount; i < effectiveWant; i++)
-													registers[inst.A + i] = LuaNil.Instance;
-
-												// Publish the exact top for multret consumers, but only when the
-												// caller asked for all results (C=0).
-												if (inst.C == 0)
-													frame.RegisterTop = inst.A + storeCount;
-											}
-											catch (LuaRuntimeException ex) when (!ex.HasPosition && ex.AddPosition)
-											{
-												throw WithPosition(ex, function, pc - 1);
-											}
+											throw WithPosition(ex, function, pc - 1);
 										}
 										break;
 									}
@@ -1188,57 +1163,18 @@ namespace AsyncLua.Interpreting
 										: inst.B;
 									pc++;
 
-									if (callStack.Count > 0)
+									// Close all open upvalues in the current frame.
+									if (frame.OpenUpvalues != null)
 									{
-										// Close all open upvalues in the current frame.
-										if (frame.OpenUpvalues != null)
-										{
-											foreach (var uv in frame.OpenUpvalues)
-												uv?.Close();
-										}
-
-										// Return to caller frame.
-										var callerFrame = callStack.Pop();
-
-										// Copy results to caller's registers (using callee's stored result info).
-										int destBase = frame.ResultBase;
-										int wantResults = frame.ResultCount;
-										// If the caller wants multiple results (wantResults=0), accept all.
-										int effectiveWant = wantResults == 0 ? resultCount : wantResults;
-										// Never write past the caller's register array (a callee may return
-										// more values than the caller has slots for).
-										int writable = Math.Max(0, callerFrame.Registers.Length - destBase);
-										if (effectiveWant > writable)
-											effectiveWant = writable;
-										int copyCount = Math.Min(resultCount, effectiveWant);
-										for (int i = 0; i < copyCount; i++)
-											callerFrame.Registers[destBase + i] = registers[inst.A + i];
-										// Pad with nil.
-										for (int i = copyCount; i < effectiveWant; i++)
-											callerFrame.Registers[destBase + i] = LuaNil.Instance;
-
-										// Publish the exact top for the caller's multret consumers
-										// (SETLIST / RETURN with B=0), but only when the caller asked for
-										// all results.
-										if (wantResults == 0)
-											callerFrame.RegisterTop = destBase + copyCount;
-
-										// Restore caller state.
-										pc = frame.ReturnPC;
-										frame = callerFrame;
-										registers = callerFrame.Registers;
-										constants = callerFrame.Function.Constants;
-										instructions = callerFrame.Function.Instructions;
+										foreach (var uv in frame.OpenUpvalues)
+											uv?.Close();
 									}
-									else
-									{
-										// Top-level return — collect all results into a LuaTuple.
-										var results = new LuaValue[resultCount];
-										for (int i = 0; i < resultCount; i++)
-											results[i] = registers[inst.A + i];
-										return new LuaTuple(results);
-									}
-									break;
+
+									// The caller stores these values at the destination of its CALL.
+									var results = new LuaValue[resultCount];
+									for (int i = 0; i < resultCount; i++)
+										results[i] = registers[inst.A + i];
+									return new LuaTuple(results);
 								}
 
 							case OpCode.FORPREP:
@@ -1388,36 +1324,6 @@ namespace AsyncLua.Interpreting
 						if (found.HasValue)
 						{
 							var handler = found.Value;
-
-							// Unwind the call stack to the frame that owns this handler.
-							// The current frame (callee) is in 'frame'; its caller is on top of callStack.
-							// We need to pop callStack until its Count equals handler.CallStackDepth,
-							// and restore the last popped frame as the current frame.
-							CallStackFrame? restoredFrame = null;
-							while (callStack.Count > handler.CallStackDepth)
-							{
-								restoredFrame = callStack.Pop();
-								// Close upvalues in frames we skip over.
-								if (restoredFrame.Value.OpenUpvalues != null)
-								{
-									foreach (var uv in restoredFrame.Value.OpenUpvalues)
-										uv?.Close();
-								}
-							}
-
-							// If restoredFrame is null, the handler belongs to the current frame
-							// (which is already active). No unwinding needed.
-							if (restoredFrame.HasValue)
-							{
-								frame = restoredFrame.Value;
-								registers = frame.Registers;
-								constants = frame.Function.Constants;
-								instructions = frame.Function.Instructions;
-							}
-
-							// Remove handlers that belonged to unwound frames (they are no longer valid).
-							while (tryHandlers.Count > 0 && tryHandlers.Peek().CallStackDepth > callStack.Count)
-								tryHandlers.Pop();
 
 							// A caught error keeps the value it was raised with: a table stays a table.
 							if (handler.CatchVarReg.HasValue)
@@ -1967,12 +1873,6 @@ namespace AsyncLua.Interpreting
 			/// The register index to store the exception message, or <see langword="null"/> if none.
 			/// </summary>
 			public int? CatchVarReg;
-
-			/// <summary>
-			/// The call stack depth at the moment this handler was registered.
-			/// Used to unwind the call stack when this handler catches an exception.
-			/// </summary>
-			public int CallStackDepth;
 
 			/// <summary>
 			/// Indicates whether this handler has already been used to catch an exception.

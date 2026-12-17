@@ -25,22 +25,6 @@ namespace AsyncLua.Interpreting
 		public LuaNativeFunction? Closure;
 
 		/// <summary>
-		/// The program counter to restore after this frame returns
-		/// (points to the instruction after the CALL that created this frame).
-		/// </summary>
-		public int ReturnPC;
-
-		/// <summary>
-		/// The base register index in the caller where results should be stored.
-		/// </summary>
-		public int ResultBase;
-
-		/// <summary>
-		/// The number of results expected by the caller.
-		/// </summary>
-		public int ResultCount;
-
-		/// <summary>
 		/// Open upvalues in this frame, indexed by register slot.
 		/// Used to find existing upvalues when creating nested closures.
 		/// </summary>
@@ -73,16 +57,16 @@ namespace AsyncLua.Interpreting
 		public LuaTable? Globals;
 
 
-		public CallStackFrame(FunctionPrototype function, int returnPC, int resultBase = 0, int resultCount = 0)
+		public CallStackFrame(FunctionPrototype function)
 		{
 			if (function == null) throw new ArgumentNullException(nameof(function));
 			Registers = new LuaValue[function.MaxRegSize];
 			Function = function;
-			ReturnPC = returnPC;
-			ResultBase = resultBase;
-			ResultCount = resultCount;
+			Closure = null;
 			OpenUpvalues = null;
 			VarArgs = null;
+			RegisterTop = 0;
+			Globals = null;
 		}
 	}
 }

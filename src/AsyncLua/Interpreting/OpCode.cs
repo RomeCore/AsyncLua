@@ -49,11 +49,9 @@ namespace AsyncLua.Interpreting
 
 		/// <summary>
 		/// Return from the current function.
-		/// <c>B</c> = number of return values. Results are read from <c>R[A]..R[A+B-1]</c>.
-		/// If <c>sp &gt; 0</c>, results are copied to the caller's registers at
-		/// <c>caller.R[ResultBase]..caller.R[ResultBase+ResultCount-1]</c> (padded with <see langword="nil"/>),
-		/// then the caller frame is restored. If <c>sp == 0</c> (top-level), the first result is returned
-		/// to the host (<c>nil</c> if <c>B == 0</c>).
+		/// <c>B</c> = number of return values. Results are read from <c>R[A]..R[A+B-1]</c>
+		/// and returned to the caller, which stores them at the destination of its CALL.
+		/// A top-level return yields the values to the host.
 		/// </summary>
 		RETURN,
 
