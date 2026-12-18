@@ -327,12 +327,12 @@ public class RegisterStressTests
 	}
 
 	/// <summary>
-	/// Declares 250 local variables, then uses a complex expression that requires
-	/// more than 5 temporary registers, exceeding the 255 limit.
-	/// Verifies that temporaries also trigger the overflow exception.
+	/// Declares 250 local variables, then uses a complex arithmetic expression.
+	/// Local operands and constants are read directly, so this fits under the 255
+	/// limit and must still compute the correct result.
 	/// </summary>
 	[Fact]
-	public void ManyLocalsPlusComplexExpression_ThrowsRegisterOverflowException()
+	public void ManyLocalsPlusComplexExpression_ReusesRegisters_ReturnsCorrectResult()
 	{
 		var state = CreateState();
 
@@ -341,8 +341,6 @@ public class RegisterStressTests
 		for (int i = 0; i < 250; i++)
 			code.AppendLine($"local v{i} = {i}");
 
-		// A large arithmetic expression that requires many temporary registers.
-		// (v0+v1+v2+...+v19) * (v20+v21+...+v39) uses ~18+18 temp regs → overflows.
 		code.Append("local result = (");
 		for (int i = 0; i < 20; i++)
 		{
@@ -358,27 +356,77 @@ public class RegisterStressTests
 		code.AppendLine(")");
 		code.AppendLine("return result");
 
-		var ex = Assert.Throws<LuaCompilerException>(() => Execute(state, code.ToString()));
-		Assert.Contains("Register allocation overflow", ex.Message);
+		var result = Execute(state, code.ToString());
+
+		Assert.Single(result);
+		Assert.Equal(190.0 * 590.0, result[0].Number(), 0.0);
 	}
 
 	/// <summary>
-	/// Deeply nested expression tree forces many simultaneous temporary registers,
-	/// exceeding the 255 limit even with fewer locals.
+	/// A long left-associative arithmetic chain reuses one destination register
+	/// and must compile and evaluate correctly instead of overflowing.
 	/// </summary>
 	[Fact]
-	public void DeeplyNestedExpression_ThrowsRegisterOverflowException()
+	public void LongAdditionChain_ReusesRegister_ReturnsCorrectResult()
 	{
 		var state = CreateState();
 
-		// Build: ((((1+2)+(3+4))+((5+6)+(7+8)))+...)
-		// A balanced binary tree of depth ~9 has ~512 leaves → > 255 intermediate nodes.
-		// But we can just chain 256 additions: v0 + v1 + v2 + ... + v255
 		var code = new System.Text.StringBuilder();
 		code.Append("local result = 0");
 		for (int i = 1; i <= 256; i++)
 			code.Append($" + {i}");
 		code.AppendLine();
+		code.AppendLine("return result");
+
+		var result = Execute(state, code.ToString());
+
+		Assert.Single(result);
+		Assert.Equal(256.0 * 257.0 / 2.0, result[0].Number(), 0.0);
+	}
+
+	/// <summary>
+	/// A call with many arguments keeps one register per argument alive and
+	/// triggers the overflow exception once the 255 limit is crossed.
+	/// </summary>
+	[Fact]
+	public void WideCallWithManyLocals_ThrowsRegisterOverflowException()
+	{
+		var state = CreateState();
+
+		var code = new System.Text.StringBuilder();
+		for (int i = 0; i < 250; i++)
+			code.AppendLine($"local v{i} = {i}");
+
+		code.Append("local result = f(");
+		for (int i = 0; i <= 10; i++)
+		{
+			if (i > 0) code.Append(", ");
+			code.Append($"v{i}");
+		}
+		code.AppendLine(")");
+		code.AppendLine("return result");
+
+		var ex = Assert.Throws<LuaCompilerException>(() => Execute(state, code.ToString()));
+		Assert.Contains("Register allocation overflow", ex.Message);
+	}
+
+	/// <summary>
+	/// A single call with more arguments than the register file can hold
+	/// overflows even without any locals.
+	/// </summary>
+	[Fact]
+	public void WideCall_ThrowsRegisterOverflowException()
+	{
+		var state = CreateState();
+
+		var code = new System.Text.StringBuilder();
+		code.Append("local result = f(");
+		for (int i = 0; i < 256; i++)
+		{
+			if (i > 0) code.Append(", ");
+			code.Append(i);
+		}
+		code.AppendLine(")");
 		code.AppendLine("return result");
 
 		var ex = Assert.Throws<LuaCompilerException>(() => Execute(state, code.ToString()));

@@ -39,6 +39,7 @@ namespace AsyncLua.Compiling
 		private readonly Dictionary<LuaValue, int> _constantMap = new();
 		private readonly List<FunctionPrototype> _innerPrototypes = new();
 		private readonly List<UpvalueDescription> _upvalueDescriptions = new();
+		private readonly Dictionary<string, int> _upvalueIndexByName = new();
 
 		// ── Register management ─────────────────────────────────────────
 
@@ -50,6 +51,13 @@ namespace AsyncLua.Compiling
 
 		/// <summary>Maps local variable names to their register slot.</summary>
 		private readonly Dictionary<string, int> _locals = new();
+
+		/// <summary>
+		/// Locals declared by the assignment currently being compiled. Name lookup in the
+		/// initializer still resolves against <see cref="_locals"/> (the outer scope), while
+		/// closures created in the initializer can capture these new slots.
+		/// </summary>
+		private readonly Dictionary<string, int> _pendingLocals = new();
 
 		// ── Control flow ────────────────────────────────────────────────
 
@@ -198,15 +206,45 @@ namespace AsyncLua.Compiling
 			int valueCount = node.Values.Length;
 			int targetCount = node.Targets.Length;
 
+			// Single assignment to an existing local: when the value expression is safe
+			// to compile straight into the local's register, skip the temporary slot and
+			// the copy back. `x = x + 1` becomes one ADD instead of ADD + MOVE.
+			if (targetCount == 1 && valueCount == 1 &&
+				node.Scope is null && node.Targets[0] is IdentifierNode directIdent &&
+				_locals.TryGetValue(directIdent.Name, out int directLocalReg) &&
+				IsSafeDirectAssignment(node.Values[0]))
+			{
+				CompileExpression(node.Values[0], directLocalReg);
+				return;
+			}
+
+			// A single t[k] = v whose value is a local register or a constant needs no
+			// value slot - SETTABLE can read the local or the constant pool directly.
+			if (targetCount == 1 && valueCount == 1 && node.Targets[0] is IndexNode singleIndex)
+			{
+				if (TryGetConstantOperand(node.Values[0], out int valueConstant))
+				{
+					CompileSetIndex(singleIndex, -1, valueConstant);
+					return;
+				}
+				if (TryGetLocalRegister(node.Values[0], out int valueLocal))
+				{
+					CompileSetIndex(singleIndex, valueLocal);
+					return;
+				}
+			}
+
 			// Pre-allocate registers for all targets and register local variables
 			// BEFORE compiling values, so forward references (closures capturing
 			// the variable being assigned) see the local.
 			int baseReg = _nextRegister;
+			int slotCount = Math.Max(targetCount, valueCount);
+			for (int i = 0; i < slotCount; i++)
+				AllocateRegister();
 			bool[] reusesVisibleLocal = new bool[targetCount];
 			bool[] assignsEnclosingLocal = new bool[targetCount];
 			for (int i = 0; i < targetCount; i++)
 			{
-				int reg = AllocateRegister(); // = baseReg + i
 				var target = node.Targets[i];
 				if (target is IdentifierNode ident)
 				{
@@ -221,20 +259,17 @@ namespace AsyncLua.Compiling
 						else if (node.Scope is null && HasEnclosingLocal(ident.Name))
 							assignsEnclosingLocal[i] = true;
 						else
-							_locals[ident.Name] = reg;
+							_pendingLocals[ident.Name] = baseReg + i;
 					}
 				}
 			}
 
-			// Compile all r-values. Expression compilation may use AllocateRegister()
-			// for temporary registers, which can displace subsequent value slots.
-			// We record the actual destination register for each value and then
-			// copy results to the expected baseReg+i positions if needed.
-			int[] actualValueRegs = new int[valueCount];
+			// Compile each r-value straight into its reserved slot: the targets are
+			// already allocated, so expression temporaries land above them and the
+			// result never has to be copied into place afterwards.
 			for (int i = 0; i < valueCount; i++)
 			{
-				int destReg = AllocateRegister();
-				actualValueRegs[i] = destReg;
+				int destReg = baseReg + i;
 				// Only the last value may expand (handled below when it is the single
 				// value of a multi-target assignment); the others yield one value.
 				if (i < valueCount - 1)
@@ -258,48 +293,16 @@ namespace AsyncLua.Compiling
 				}
 			}
 
-			// If the first multi-return value needs headroom (C=0 on CALL),
-			// pre-allocate extra slots to avoid overwriting destination registers.
+			// If the single multi-return value expands across several targets, reserve
+			// headroom so the CALL/AWAIT/VARARG cannot run past the register array.
 			bool isMultiReturnValue = valueCount == 1 && targetCount > 1 &&
 				(node.Values[0] is FunctionCallNode || node.Values[0] is VarArgumentNode ||
 				 node.Values[0] is AwaitExpressionNode);
 			if (isMultiReturnValue)
 			{
-				while (_nextRegister < actualValueRegs[0] + targetCount + 8)
+				while (_nextRegister < baseReg + targetCount + 8)
 					AllocateRegister();
 			}
-
-			// Move value results to the expected baseReg+i positions for the write phase.
-			// For multi-return calls (1 value → N targets), the CALL returns N results
-			// into consecutive registers starting at actualValueRegs[0].
-			bool isMultiReturnCall = isMultiReturnValue;
-			int effectiveValueCount = isMultiReturnCall ? targetCount : valueCount;
-			int copyCount = Math.Min(effectiveValueCount, targetCount);
-			int[] valueRegs = new int[targetCount];
-
-			// For targets beyond the expanded results, nil-fill is handled below.
-			for (int i = 0; i < copyCount; i++)
-			{
-				int expectedReg = baseReg + i;
-				// For multi-return calls, results land in consecutive registers
-				// starting from actualValueRegs[0]. For regular expressions,
-				// each value is in its own actualValueRegs[i].
-				int actualReg = isMultiReturnCall
-					? actualValueRegs[0] + i
-					: actualValueRegs[i];
-				if (actualReg != expectedReg)
-				{
-					valueRegs[i] = expectedReg;
-					Emit(OpCode.MOVE, expectedReg, actualReg);
-				}
-				else
-				{
-					valueRegs[i] = expectedReg;
-				}
-			}
-			// Ensure _nextRegister covers all target slots (in case valueCount < targetCount).
-			if (_nextRegister < baseReg + targetCount)
-				_nextRegister = baseReg + targetCount;
 
 			// Emit nil-padding for targets with no corresponding value.
 			// Skip if the single value is a function call / vararg / await (it was patched to expand).
@@ -318,7 +321,7 @@ namespace AsyncLua.Compiling
 			// Assign to targets.
 			for (int i = 0; i < targetCount; i++)
 			{
-				int srcReg = i < valueCount ? valueRegs[i] : (baseReg + i);
+				int srcReg = baseReg + i;
 				var target = node.Targets[i];
 				if (target is IdentifierNode ident)
 				{
@@ -370,6 +373,12 @@ namespace AsyncLua.Compiling
 				}
 			}
 
+			// The declared locals become visible to later statements only now, so `local x = x`
+			// reads the outer/global x instead of the uninitialized slot it is declaring.
+			foreach (var pending in _pendingLocals)
+				_locals[pending.Key] = pending.Value;
+			_pendingLocals.Clear();
+
 			// Note: _nextRegister is monotonic — temporary registers used during
 			// expression compilation are not freed. MaxRegSize covers all registers
 			// ever allocated for this function.
@@ -393,9 +402,8 @@ namespace AsyncLua.Compiling
 				if (_locals.TryGetValue(ident.Name, out int localReg))
 				{
 					// Local variable — value is already in the register.
-					int rightReg = AllocateRegister();
-					CompileExpression(node.Right, rightReg);
-					Emit(op, localReg, localReg, rightReg);
+					ushort rightOperand = CompileRightOperand(node.Right, out OpFlags flags);
+					Emit(op, localReg, localReg, rightOperand, flags);
 				}
 				else
 				{
@@ -405,9 +413,8 @@ namespace AsyncLua.Compiling
 						// Upvalue — read, modify, write back.
 						int valueReg = AllocateRegister();
 						Emit(OpCode.GETUPVAL, valueReg, upvalueIndex.Value);
-						int rightReg = AllocateRegister();
-						CompileExpression(node.Right, rightReg);
-						Emit(op, valueReg, valueReg, rightReg);
+						ushort rightOperand = CompileRightOperand(node.Right, out OpFlags flags);
+						Emit(op, valueReg, valueReg, rightOperand, flags);
 						Emit(OpCode.SETUPVAL, upvalueIndex.Value, valueReg);
 					}
 					else
@@ -416,9 +423,8 @@ namespace AsyncLua.Compiling
 						int keyIndex = GetConstantIndex(new LuaValue(ident.Name));
 						int valueReg = AllocateRegister();
 						Emit(OpCode.GETGLOBAL, valueReg, keyIndex, flags: OpFlags.KB);
-						int rightReg = AllocateRegister();
-						CompileExpression(node.Right, rightReg);
-						Emit(op, valueReg, valueReg, rightReg);
+						ushort rightOperand = CompileRightOperand(node.Right, out OpFlags flags);
+						Emit(op, valueReg, valueReg, rightOperand, flags);
 						EmitSETGLOBAL(ident.Name, valueReg);
 					}
 				}
@@ -434,16 +440,47 @@ namespace AsyncLua.Compiling
 				//   R[valueReg] = R[valueReg] op R[rightReg]
 				//   t[i] = valueReg
 
-				int tableReg = AllocateRegister();
-				CompileExpression(index.Target, tableReg);
-				int indexReg = AllocateRegister();
-				CompileExpression(index.Index, indexReg);
+				ushort tableOperand;
+				if (TryGetLocalRegister(index.Target, out int tableLocalReg))
+				{
+					tableOperand = (ushort)tableLocalReg;
+				}
+				else
+				{
+					int tableReg = AllocateRegister();
+					CompileExpression(index.Target, tableReg);
+					tableOperand = (ushort)tableReg;
+				}
+
+				OpFlags getFlags = OpFlags.None;
+				OpFlags setFlags = OpFlags.None;
+				ushort getKeyOperand;
+				ushort setKeyOperand;
+				if (TryGetConstantOperand(index.Index, out int keyConstantIndex))
+				{
+					getKeyOperand = (ushort)keyConstantIndex;
+					setKeyOperand = (ushort)keyConstantIndex;
+					getFlags |= OpFlags.KC;
+					setFlags |= OpFlags.KB;
+				}
+				else if (TryGetLocalRegister(index.Index, out int keyLocalReg))
+				{
+					getKeyOperand = (ushort)keyLocalReg;
+					setKeyOperand = (ushort)keyLocalReg;
+				}
+				else
+				{
+					int indexReg = AllocateRegister();
+					CompileExpression(index.Index, indexReg);
+					getKeyOperand = (ushort)indexReg;
+					setKeyOperand = (ushort)indexReg;
+				}
+
 				int valueReg = AllocateRegister();
-				Emit(OpCode.GETTABLE, valueReg, tableReg, indexReg);
-				int rightReg = AllocateRegister();
-				CompileExpression(node.Right, rightReg);
-				Emit(op, valueReg, valueReg, rightReg);
-				Emit(OpCode.SETTABLE, tableReg, indexReg, valueReg);
+				Emit(OpCode.GETTABLE, valueReg, tableOperand, getKeyOperand, getFlags);
+				ushort rightOperand = CompileRightOperand(node.Right, out OpFlags rightFlags);
+				Emit(op, valueReg, valueReg, rightOperand, rightFlags);
+				Emit(OpCode.SETTABLE, tableOperand, setKeyOperand, valueReg, setFlags);
 			}
 			else
 			{
@@ -685,7 +722,9 @@ namespace AsyncLua.Compiling
 			else
 				Emit(OpCode.MOVE, stepReg, GetConstantIndex(new LuaValue(1)), flags: OpFlags.KB);
 
-			// Map loop variable.
+			// Map loop variable, remembering an outer local with the same name to restore
+			// after the loop: the loop variable is scoped to the loop body only.
+			bool hadPreviousVariable = _locals.TryGetValue(node.Variable, out int previousVariableReg);
 			_locals[node.Variable] = varReg;
 
 			// FORPREP jumps to FORLOOP (skip body on first iteration).
@@ -699,6 +738,11 @@ namespace AsyncLua.Compiling
 			_loopStack.Push(new LoopContext(loopEndLabel, continueLabel));
 			CompileBlock(node.Body);
 			_loopStack.Pop();
+
+			if (hadPreviousVariable)
+				_locals[node.Variable] = previousVariableReg;
+			else
+				_locals.Remove(node.Variable);
 
 			// Emit FORLOOP (jumps back to bodyStart) and patch FORPREP to jump here.
 			// Place continueLabel right before FORLOOP so that 'continue' jumps here
@@ -716,10 +760,12 @@ namespace AsyncLua.Compiling
 		{
 			// Register layout:
 			//   R[base] = iterator, R[base+1] = state, R[base+2] = var
-			//   R[base+3..base+5] = backup area
+			//   R[base+3..] = loop variables (at least the 3-slot backup area)
 			int baseReg = AllocateRegister();
-			_nextRegister = Math.Max(_nextRegister, baseReg + 6);
-			NoteRegisterUse(baseReg + 5);
+			int resultSlots = Math.Max(node.Variables.Length, 3);
+			int layoutEnd = baseReg + 3 + resultSlots;
+			_nextRegister = Math.Max(_nextRegister, layoutEnd);
+			NoteRegisterUse(layoutEnd - 1);
 
 			int exprCount = node.Expressions.Length;
 			int slotsToFill = Math.Min(exprCount, 3);
@@ -746,7 +792,7 @@ namespace AsyncLua.Compiling
 				}
 
 				// Reserve headroom for expansion.
-				while (_nextRegister < baseReg + 6 + 8)
+				while (_nextRegister < layoutEnd + 8)
 					AllocateRegister();
 			}
 
@@ -761,9 +807,16 @@ namespace AsyncLua.Compiling
 					Emit(OpCode.MOVE, baseReg + i, GetConstantIndex(LuaValue.Nil), flags: OpFlags.KB);
 			}
 
-			// Map loop variables.
+			// Map loop variables, remembering outer locals with the same names to restore
+			// after the loop: loop variables are scoped to the loop body only.
+			var previousLocals = new (string Name, bool Had, int Reg)[node.Variables.Length];
 			for (int i = 0; i < node.Variables.Length; i++)
-				_locals[node.Variables[i]] = baseReg + 3 + i;
+			{
+				string name = node.Variables[i];
+				bool had = _locals.TryGetValue(name, out int previousReg);
+				previousLocals[i] = (name, had, previousReg);
+				_locals[name] = baseReg + 3 + i;
+			}
 
 			int tforCall = _instructions.Count;
 			EmitTFORCALL(baseReg, (ushort)node.Variables.Length);
@@ -781,6 +834,15 @@ namespace AsyncLua.Compiling
 			_loopStack.Push(new LoopContext(loopEnd, continueLabel));
 			CompileBlock(node.Body);
 			_loopStack.Pop();
+
+			for (int i = 0; i < previousLocals.Length; i++)
+			{
+				var (name, had, reg) = previousLocals[i];
+				if (had)
+					_locals[name] = reg;
+				else
+					_locals.Remove(name);
+			}
 
 			// 'continue' jumps here (to the JMP back to TFORCALL).
 			// This causes the next iteration value to be fetched from the iterator,
@@ -862,9 +924,6 @@ namespace AsyncLua.Compiling
 				{
 					closureReg = AllocateRegister();
 					_locals[node.Name] = closureReg;
-					// Initialise the slot with nil until the CLOSURE is created.
-					Emit(OpCode.MOVE, (byte)closureReg,
-						GetConstantIndex(LuaValue.Nil), flags: OpFlags.KB);
 				}
 			}
 			else
@@ -1185,11 +1244,100 @@ namespace AsyncLua.Compiling
 
 		// ── Identifier ──────────────────────────────────────────────────
 
+		/// <summary>
+		/// Checks whether a value expression can be compiled straight into an existing local's
+		/// register. Calls, awaits, varargs, logic operators and table constructors need scratch
+		/// registers around the destination and would clobber it (or read a half-written value).
+		/// </summary>
+		private bool IsSafeDirectAssignment(ExpressionNode expr)
+		{
+			switch (expr)
+			{
+				case LiteralNode:
+				case IdentifierNode:
+				case IndexNode:
+				case FunctionDeclExpressionNode:
+					return true;
+
+				case ParenthesizedExpressionNode paren:
+					return IsSafeDirectAssignment(paren.Expression);
+
+				case UnaryOperatorNode unary:
+					return IsSafeDirectAssignment(unary.Operand);
+
+				case BinaryOperatorNode bin:
+					if (bin.Operator == BinaryOperatorType.LogicalAnd ||
+						bin.Operator == BinaryOperatorType.LogicalOr)
+						return false;
+
+					// A simple left operand is read in place, so the destination is written
+					// only by the operation itself, after both operands are evaluated.
+					return TryGetConstantOperand(bin.Left, out _) || TryGetLocalRegister(bin.Left, out _);
+
+				default:
+					return false;
+			}
+		}
+
+		/// <summary>
+		/// Resolves an expression that is a plain local variable to its register, unwrapping parentheses.
+		/// </summary>
+		private bool TryGetLocalRegister(ExpressionNode expr, out int reg)
+		{
+			while (expr is ParenthesizedExpressionNode paren)
+				expr = paren.Expression;
+
+			if (expr is IdentifierNode ident && _locals.TryGetValue(ident.Name, out reg))
+				return true;
+
+			reg = -1;
+			return false;
+		}
+
+		/// <summary>
+		/// Gets the constant-pool index of a literal expression, unwrapping parentheses.
+		/// </summary>
+		private bool TryGetConstantOperand(ExpressionNode expr, out int constantIndex)
+		{
+			while (expr is ParenthesizedExpressionNode paren)
+				expr = paren.Expression;
+
+			if (expr is LiteralNode lit)
+			{
+				constantIndex = GetConstantIndex(lit.Literal);
+				return true;
+			}
+
+			constantIndex = -1;
+			return false;
+		}
+
+		/// <summary>
+		/// Compiles a right-hand operand, letting constants and locals be read directly by the
+		/// instruction (a constant sets <see cref="OpFlags.KC"/>).
+		/// </summary>
+		private ushort CompileRightOperand(ExpressionNode expr, out OpFlags flags)
+		{
+			flags = OpFlags.None;
+			if (TryGetConstantOperand(expr, out int constantIndex))
+			{
+				flags |= OpFlags.KC;
+				return (ushort)constantIndex;
+			}
+			if (TryGetLocalRegister(expr, out int localReg))
+				return (ushort)localReg;
+
+			int rightReg = AllocateRegister();
+			CompileExpression(expr, rightReg);
+			return (ushort)rightReg;
+		}
+
 		private void CompileIdentifier(IdentifierNode ident, int destReg)
 		{
 			if (_locals.TryGetValue(ident.Name, out int localReg))
 			{
-				Emit(OpCode.MOVE, (byte)destReg, (ushort)localReg);
+				if (destReg != localReg)
+					Emit(OpCode.MOVE, (byte)destReg, (ushort)localReg);
 			}
 			else
 			{
@@ -1220,14 +1368,28 @@ namespace AsyncLua.Compiling
 			}
 
 			OpCode op = BinaryOpToOpCode(node.Operator, node.Position);
-
-			int leftReg = destReg;
-			int rightReg = AllocateRegister();
-			CompileExpression(node.Left, leftReg);
-			CompileExpression(node.Right, rightReg);
-
 			OpFlags flags = OpFlags.None;
-			Emit(op, (byte)destReg, (ushort)leftReg, (ushort)rightReg, flags);
+
+			ushort leftOperand;
+			if (TryGetConstantOperand(node.Left, out int leftConstant))
+			{
+				leftOperand = (ushort)leftConstant;
+				flags |= OpFlags.KB;
+			}
+			else if (TryGetLocalRegister(node.Left, out int leftLocalReg))
+			{
+				leftOperand = (ushort)leftLocalReg;
+			}
+			else
+			{
+				CompileExpression(node.Left, destReg);
+				leftOperand = (ushort)destReg;
+			}
+
+			ushort rightOperand = CompileRightOperand(node.Right, out OpFlags rightFlags);
+			flags |= rightFlags;
+
+			Emit(op, (byte)destReg, leftOperand, rightOperand, flags);
 		}
 
 		private void CompileLogicalOp(BinaryOperatorNode node, int destReg)
@@ -1268,8 +1430,24 @@ namespace AsyncLua.Compiling
 				_ => throw new LuaCompilerException($"Unknown unary operator: {node.Type}", node.Position)
 			};
 
-			CompileExpression(node.Operand, destReg);
-			Emit(op, (byte)destReg, (ushort)destReg);
+			OpFlags flags = OpFlags.None;
+			ushort operand;
+			if (TryGetConstantOperand(node.Operand, out int constantIndex))
+			{
+				operand = (ushort)constantIndex;
+				flags |= OpFlags.KB;
+			}
+			else if (TryGetLocalRegister(node.Operand, out int localReg))
+			{
+				operand = (ushort)localReg;
+			}
+			else
+			{
+				CompileExpression(node.Operand, destReg);
+				operand = (ushort)destReg;
+			}
+
+			Emit(op, (byte)destReg, operand, flags: flags);
 		}
 
 		// ── Function call ───────────────────────────────────────────────
@@ -1368,29 +1546,88 @@ namespace AsyncLua.Compiling
 
 		private void CompileGetIndex(IndexNode node, int destReg)
 		{
-			int tableReg = AllocateRegister();
-			CompileExpression(node.Target, tableReg);
+			ushort tableOperand;
+			if (TryGetLocalRegister(node.Target, out int tableLocalReg))
+			{
+				tableOperand = (ushort)tableLocalReg;
+			}
+			else
+			{
+				int tableReg = AllocateRegister();
+				CompileExpression(node.Target, tableReg);
+				tableOperand = (ushort)tableReg;
+			}
 
-			// Compile the index into destReg temporarily, then overwrite.
-			int indexReg = destReg;
-			if (indexReg == tableReg)
-				indexReg = AllocateRegister();
+			OpFlags flags = OpFlags.None;
+			ushort indexOperand;
+			if (TryGetConstantOperand(node.Index, out int constantIndex))
+			{
+				indexOperand = (ushort)constantIndex;
+				flags |= OpFlags.KC;
+			}
+			else if (TryGetLocalRegister(node.Index, out int indexLocalReg))
+			{
+				indexOperand = (ushort)indexLocalReg;
+			}
+			else
+			{
+				int indexReg = AllocateRegister();
+				CompileExpression(node.Index, indexReg);
+				indexOperand = (ushort)indexReg;
+			}
 
-			CompileExpression(node.Index, indexReg);
-
-			Emit(OpCode.GETTABLE, (byte)destReg, (ushort)tableReg, (ushort)indexReg);
+			Emit(OpCode.GETTABLE, (byte)destReg, tableOperand, indexOperand, flags);
 		}
 
 		/// <summary>Compiles an index node as an l-value assignment target.</summary>
-		private void CompileSetIndex(IndexNode node, int valueReg)
+		/// <param name="valueConstantIndex">
+		/// When non-negative, the value is the constant at that pool index (SETTABLE's KC flag)
+		/// instead of the register <paramref name="valueReg"/>.
+		/// </param>
+		private void CompileSetIndex(IndexNode node, int valueReg, int valueConstantIndex = -1)
 		{
-			int tableReg = AllocateRegister();
-			CompileExpression(node.Target, tableReg);
+			ushort tableOperand;
+			if (TryGetLocalRegister(node.Target, out int tableLocalReg))
+			{
+				tableOperand = (ushort)tableLocalReg;
+			}
+			else
+			{
+				int tableReg = AllocateRegister();
+				CompileExpression(node.Target, tableReg);
+				tableOperand = (ushort)tableReg;
+			}
 
-			int indexReg = AllocateRegister();
-			CompileExpression(node.Index, indexReg);
+			OpFlags flags = OpFlags.None;
+			ushort keyOperand;
+			if (TryGetConstantOperand(node.Index, out int keyConstantIndex))
+			{
+				keyOperand = (ushort)keyConstantIndex;
+				flags |= OpFlags.KB;
+			}
+			else if (TryGetLocalRegister(node.Index, out int indexLocalReg))
+			{
+				keyOperand = (ushort)indexLocalReg;
+			}
+			else
+			{
+				int indexReg = AllocateRegister();
+				CompileExpression(node.Index, indexReg);
+				keyOperand = (ushort)indexReg;
+			}
 
-			Emit(OpCode.SETTABLE, (byte)tableReg, (ushort)indexReg, (ushort)valueReg);
+			ushort valueOperand;
+			if (valueConstantIndex >= 0)
+			{
+				valueOperand = (ushort)valueConstantIndex;
+				flags |= OpFlags.KC;
+			}
+			else
+			{
+				valueOperand = (ushort)valueReg;
+			}
+
+			Emit(OpCode.SETTABLE, tableOperand, keyOperand, valueOperand, flags);
 		}
 
 		// ── Table constructor ───────────────────────────────────────────
@@ -1419,10 +1656,14 @@ namespace AsyncLua.Compiling
 					(pair.Value is FunctionCallNode || pair.Value is VarArgumentNode);
 
 				// Only an expanding trailing field may keep its multiple results;
-				// every other field is truncated to one value.
+				// every other field is truncated to one value. Constants and locals
+				// are read directly by SETTABLE (KC flag / register operand).
+				int valueConstantIndex = -1;
+				int valueLocalReg = -1;
 				if (canExpand)
 					CompileExpression(pair.Value, valueReg);
-				else
+				else if (!TryGetConstantOperand(pair.Value, out valueConstantIndex) &&
+					!TryGetLocalRegister(pair.Value, out valueLocalReg))
 					CompileExpressionSingle(pair.Value, valueReg);
 
 				if (canExpand)
@@ -1446,16 +1687,60 @@ namespace AsyncLua.Compiling
 				else if (pair.Key is null)
 				{
 					// Array element: t[arrayIndex] = value.
-					Emit(OpCode.MOVE, (byte)keyReg,
-						(ushort)GetConstantIndex(new LuaValue(arrayIndex)), flags: OpFlags.KB);
-					Emit(OpCode.SETTABLE, (byte)destReg, (ushort)keyReg, (ushort)valueReg);
+					OpFlags flags = OpFlags.KB;
+					ushort valueOperand;
+					if (valueConstantIndex >= 0)
+					{
+						valueOperand = (ushort)valueConstantIndex;
+						flags |= OpFlags.KC;
+					}
+					else if (valueLocalReg >= 0)
+					{
+						valueOperand = (ushort)valueLocalReg;
+					}
+					else
+					{
+						valueOperand = (ushort)valueReg;
+					}
+					Emit(OpCode.SETTABLE, destReg, GetConstantIndex(new LuaValue(arrayIndex)),
+						valueOperand, flags);
 					arrayIndex++;
 				}
 				else
 				{
 					// Named element: t[key] = value.
-					CompileExpression(pair.Key, keyReg);
-					Emit(OpCode.SETTABLE, (byte)destReg, (ushort)keyReg, (ushort)valueReg);
+					OpFlags flags = OpFlags.None;
+					ushort keyOperand;
+					if (TryGetConstantOperand(pair.Key, out int keyConstantIndex))
+					{
+						keyOperand = (ushort)keyConstantIndex;
+						flags |= OpFlags.KB;
+					}
+					else if (TryGetLocalRegister(pair.Key, out int keyLocalReg))
+					{
+						keyOperand = (ushort)keyLocalReg;
+					}
+					else
+					{
+						CompileExpression(pair.Key, keyReg);
+						keyOperand = (ushort)keyReg;
+					}
+
+					ushort valueOperand;
+					if (valueConstantIndex >= 0)
+					{
+						valueOperand = (ushort)valueConstantIndex;
+						flags |= OpFlags.KC;
+					}
+					else if (valueLocalReg >= 0)
+					{
+						valueOperand = (ushort)valueLocalReg;
+					}
+					else
+					{
+						valueOperand = (ushort)valueReg;
+					}
+					Emit(OpCode.SETTABLE, destReg, keyOperand, valueOperand, flags);
 				}
 
 				// Expression temporaries are dead once the field is stored: reuse their slots.
@@ -1743,7 +2028,7 @@ namespace AsyncLua.Compiling
 		private bool HasEnclosingLocal(string name)
 		{
 			for (var scope = _parent; scope is not null; scope = scope._parent)
-				if (scope._locals.ContainsKey(name))
+				if (scope._locals.ContainsKey(name) || scope._pendingLocals.ContainsKey(name))
 					return true;
 
 			return false;
@@ -1759,6 +2044,22 @@ namespace AsyncLua.Compiling
 			if (_parent is null)
 				return null;
 
+			// The same name always maps to the same upvalue slot; reuse it instead of
+			// adding a duplicate description every time the identifier is referenced.
+			if (_upvalueIndexByName.TryGetValue(name, out int cachedIndex))
+				return cachedIndex;
+
+			// A local declared by the statement the parent is compiling is capturable by
+			// closures in the initializer, even though the initializer itself does not see it.
+			if (_parent._pendingLocals.TryGetValue(name, out int pendingReg))
+			{
+				var pendingDesc = new UpvalueDescription((byte)pendingReg, isLocal: true);
+				int pendingIndex = _upvalueDescriptions.Count;
+				_upvalueDescriptions.Add(pendingDesc);
+				_upvalueIndexByName[name] = pendingIndex;
+				return pendingIndex;
+			}
+
 			// Check if the parent has it as a local.
 			if (_parent._locals.TryGetValue(name, out int parentReg))
 			{
@@ -1766,6 +2067,7 @@ namespace AsyncLua.Compiling
 				var desc = new UpvalueDescription((byte)parentReg, isLocal: true);
 				int index = _upvalueDescriptions.Count;
 				_upvalueDescriptions.Add(desc);
+				_upvalueIndexByName[name] = index;
 				return index;
 			}
 
@@ -1777,6 +2079,7 @@ namespace AsyncLua.Compiling
 				var desc = new UpvalueDescription((byte)parentUpvalueIndex.Value, isLocal: false);
 				int index = _upvalueDescriptions.Count;
 				_upvalueDescriptions.Add(desc);
+				_upvalueIndexByName[name] = index;
 				return index;
 			}
 

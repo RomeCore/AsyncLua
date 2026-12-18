@@ -472,15 +472,45 @@ public class CompilerIntegrationAdvancedTests
 	public void VariableShadowing_FunctionParameter()
 	{
 		var result = CompileAndExecute(@"
-            local x = 10
-            local function test(x)
-                return x * 2
-            end
-            return test(32), x
-        ");
+			local x = 10
+			local function test(x)
+				return x * 2
+			end
+			return test(32), x
+		");
 		Assert.Equal(2, result.Length);
 		Assert.Equal(64.0, result[0].Number());
 		Assert.Equal(10.0, result[1].Number());
+	}
+
+	[Fact]
+	public void LocalDeclaration_RhsReadsGlobalWithSameName()
+	{
+		var state = new LuaState();
+		state.SetGlobal("require", new LuaValue("outer"));
+
+		var result = state.Execute("local require = require return require");
+
+		Assert.Single(result);
+		Assert.Equal("outer", result[0].Str());
+	}
+
+	[Fact]
+	public void LocalDeclaration_RhsReadsOuterLocalWithSameName()
+	{
+		var result = CompileAndExecute(@"
+			local x = 10
+			local y = 0
+			do
+				local x = x + 1
+				y = x
+			end
+			return x, y
+		");
+
+		Assert.Equal(2, result.Length);
+		Assert.Equal(10.0, result[0].Number());
+		Assert.Equal(11.0, result[1].Number());
 	}
 
 	// ═══════════════════════════════════════════════════════════════
@@ -782,5 +812,59 @@ public class CompilerIntegrationAdvancedTests
 			ctx);
 
 		Assert.Equal(100.0, result.FirstValue().Number());
+	}
+
+	[Fact]
+	public void NumericFor_VariableIsScopedToBody()
+	{
+		var result = CompileAndExecute(@"
+			local i = 100
+			for i = 1, 3 do end
+			return i
+		");
+
+		Assert.Equal(100.0, result.FirstValue().Number());
+	}
+
+	[Fact]
+	public void NumericFor_DoesNotLeakIntoLaterStatements()
+	{
+		var result = CompileAndExecute(@"
+			for i = 1, 3 do end
+			return i == nil
+		");
+
+		Assert.True(result.FirstValue().ToBoolean());
+	}
+
+	[Fact]
+	public void GenericFor_VariablesAreScopedToBody()
+	{
+		var result = new LuaState().LoadDefaultLibraries().Execute(@"
+			local v = 7
+			for k, v in ipairs({ 10 }) do end
+			return v, k
+		");
+
+		Assert.Equal(2, result.Length);
+		Assert.Equal(7.0, result[0].Number());
+		Assert.True(result[1].IsNil);
+	}
+
+	[Fact]
+	public void Closure_RepeatedUpvalueReference_SharesOneUpvalueSlot()
+	{
+		var block = new AsyncLuaParser().Parse(@"
+			local x = 1
+			local function f()
+				x = x + 1
+				return x
+			end
+			return f
+		");
+		var prototype = AsyncLuaCompiler.Compile(block, sourceName: "test");
+		var f = prototype.InnerPrototypes[0];
+
+		Assert.Single(f.UpvalueDescriptions);
 	}
 }
