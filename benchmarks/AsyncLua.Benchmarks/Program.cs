@@ -97,7 +97,7 @@ public class LoopBenchmarks
 
 	private const string LoopScript = @"
 local sum = 0
-for i = 1, 100000 do
+for i = 1, 1000000 do
 	sum = sum + i
 end
 return sum
@@ -120,25 +120,25 @@ return sum
 	}
 
 	[Benchmark]
-	public Values.LuaValue[] AsyncLua_SumLoop1000()
+	public Values.LuaValue[] AsyncLua_SumLoop1M()
 	{
 		return _asyncLuaState.Execute(LoopScript);
 	}
 
 	[Benchmark]
-	public object[] NLua_SumLoop1000()
+	public object[] NLua_SumLoop1M()
 	{
 		return _nLuaState.DoString(LoopScript);
 	}
 
 	[Benchmark]
-	public MoonSharp.Interpreter.DynValue MoonSharp_SumLoop1000()
+	public MoonSharp.Interpreter.DynValue MoonSharp_SumLoop1M()
 	{
 		return _moonSharpScript.DoString(LoopScript);
 	}
 
 	[Benchmark]
-	public LuaCSharp.LuaValue[] LuaCSharp_SumLoop1000()
+	public LuaCSharp.LuaValue[] LuaCSharp_SumLoop1M()
 	{
 		return _luaCSharpState.DoStringAsync(LoopScript).GetAwaiter().GetResult();
 	}

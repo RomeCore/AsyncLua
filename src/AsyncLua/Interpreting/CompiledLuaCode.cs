@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using AsyncLua.Values;
 
@@ -59,6 +60,16 @@ namespace AsyncLua.Interpreting
 		public Task<LuaValue[]> ExecuteAsync()
 		{
 			return AsyncLuaInterpreter.CallAsync(Prototype, Context);
+		}
+
+		/// <summary>
+		/// Executes the compiled code asynchronously and returns its result values.
+		/// </summary>
+		/// <param name="cancellationToken">The cancellation token to use for the operation.</param>
+		/// <returns>The values returned by the compiled code.</returns>
+		public Task<LuaValue[]> ExecuteAsync(CancellationToken cancellationToken)
+		{
+			return AsyncLuaInterpreter.CallAsync(Prototype, Context.WithCancellation(cancellationToken));
 		}
 	}
 }

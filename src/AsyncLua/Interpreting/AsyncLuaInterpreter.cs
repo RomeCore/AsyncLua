@@ -31,7 +31,7 @@ namespace AsyncLua.Interpreting
 		/// dispatch loop, and its throw path keeps it from being inlined. Amortizing the check keeps
 		/// cancellation latency within one instruction batch.
 		/// </remarks>
-		private const int CancellationCheckInterval = 64;
+		private const int CancellationCheckInterval = 1024;
 
 		/// <summary>
 		/// Executes the specified function prototype and returns all results as a <see cref="LuaValue[]"/>.
@@ -162,14 +162,18 @@ namespace AsyncLua.Interpreting
 						{
 							case OpCode.JMP:
 								{
-									pc += GetSignedOffset(inst);
+									pc += inst.Flags.HasFlag(OpFlags.SignedBX)
+										? unchecked((short)inst.B)
+										: inst.B;
 									break;
 								}
 
 							case OpCode.JMPIF:
 								{
 									if (registers[inst.A].ToBoolean())
-										pc += GetSignedOffset(inst);
+										pc += inst.Flags.HasFlag(OpFlags.SignedBX)
+											? unchecked((short)inst.B)
+											: inst.B;
 									else
 										pc++;
 									break;
@@ -184,7 +188,7 @@ namespace AsyncLua.Interpreting
 
 							case OpCode.GETTABLE:
 								{
-									var key = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
+									var key = (inst.Flags & OpFlags.KC) != 0 ? constants[inst.C] : registers[inst.C];
 									var table = registers[inst.B];
 
 									// Walk the __index chain to resolve the key.
@@ -246,8 +250,8 @@ namespace AsyncLua.Interpreting
 
 							case OpCode.SETTABLE:
 								{
-									var key = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
-									var value = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
+									var key = (inst.Flags & OpFlags.KB) != 0 ? constants[inst.B] : registers[inst.B];
+									var value = (inst.Flags & OpFlags.KC) != 0 ? constants[inst.C] : registers[inst.C];
 									var table = registers[inst.A];
 
 									if (table.TryGetTable(out var tbl))
@@ -324,7 +328,7 @@ namespace AsyncLua.Interpreting
 
 							case OpCode.GETGLOBAL:
 								{
-									var key = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
+									var key = (inst.Flags & OpFlags.KB) != 0 ? constants[inst.B] : registers[inst.B];
 									var targetGlobals = frame.Globals ?? context.Globals;
 									if (key.TryGetString(out var keyStr) && keyStr == "_ENV")
 									{
@@ -379,7 +383,7 @@ namespace AsyncLua.Interpreting
 
 							case OpCode.SETGLOBAL:
 								{
-									var key = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
+									var key = (inst.Flags & OpFlags.KB) != 0 ? constants[inst.B] : registers[inst.B];
 									var targetGlobals = frame.Globals ?? context.Globals;
 									if (key.TryGetString(out var keyStr) && keyStr == "_ENV")
 									{
@@ -626,119 +630,128 @@ namespace AsyncLua.Interpreting
 
 							case OpCode.MOVE:
 								{
-									registers[inst.A] = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
+									registers[inst.A] = (inst.Flags & OpFlags.KB) != 0 ? constants[inst.B] : registers[inst.B];
 									pc++;
 									break;
 								}
 
 							case OpCode.ADD:
 								{
-									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
-									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
+									var lhs = (inst.Flags & OpFlags.KB) != 0 ? constants[inst.B] : registers[inst.B];
+									var rhs = (inst.Flags & OpFlags.KC) != 0 ? constants[inst.C] : registers[inst.C];
 									if (lhs.Type == LuaType.Number && rhs.Type == LuaType.Number)
 									{
 										registers[inst.A] = new LuaValue(lhs.AsNumberUnsafe() + rhs.AsNumberUnsafe());
 										pc++;
 										break;
 									}
-									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.Add, context);
-									registers[inst.A] = mmResult ?? ArithOp(lhs, rhs, ArithOpKind.Add, inst, frame, pc);
+									if (TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.Add, context, out var mmResult))
+										registers[inst.A] = mmResult;
+									else
+										registers[inst.A] = ArithOp(lhs, rhs, ArithOpKind.Add, frame, pc);
 									pc++;
 									break;
 								}
 
 							case OpCode.SUB:
 								{
-									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
-									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
+									var lhs = (inst.Flags & OpFlags.KB) != 0 ? constants[inst.B] : registers[inst.B];
+									var rhs = (inst.Flags & OpFlags.KC) != 0 ? constants[inst.C] : registers[inst.C];
 									if (lhs.Type == LuaType.Number && rhs.Type == LuaType.Number)
 									{
 										registers[inst.A] = new LuaValue(lhs.AsNumberUnsafe() - rhs.AsNumberUnsafe());
 										pc++;
 										break;
 									}
-									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.Sub, context);
-									registers[inst.A] = mmResult ?? ArithOp(lhs, rhs, ArithOpKind.Sub, inst, frame, pc);
+									if (TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.Sub, context, out var mmResult))
+										registers[inst.A] = mmResult;
+									else
+										registers[inst.A] = ArithOp(lhs, rhs, ArithOpKind.Sub, frame, pc);
 									pc++;
 									break;
 								}
 
 							case OpCode.MUL:
 								{
-									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
-									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
+									var lhs = (inst.Flags & OpFlags.KB) != 0 ? constants[inst.B] : registers[inst.B];
+									var rhs = (inst.Flags & OpFlags.KC) != 0 ? constants[inst.C] : registers[inst.C];
 									if (lhs.Type == LuaType.Number && rhs.Type == LuaType.Number)
 									{
 										registers[inst.A] = new LuaValue(lhs.AsNumberUnsafe() * rhs.AsNumberUnsafe());
 										pc++;
 										break;
 									}
-									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.Mul, context);
-									registers[inst.A] = mmResult ?? ArithOp(lhs, rhs, ArithOpKind.Mul, inst, frame, pc);
+									if (TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.Mul, context, out var mmResult))
+										registers[inst.A] = mmResult;
+									else
+										registers[inst.A] = ArithOp(lhs, rhs, ArithOpKind.Mul, frame, pc);
 									pc++;
 									break;
 								}
 
 							case OpCode.DIV:
 								{
-									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
-									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
+									var lhs = (inst.Flags & OpFlags.KB) != 0 ? constants[inst.B] : registers[inst.B];
+									var rhs = (inst.Flags & OpFlags.KC) != 0 ? constants[inst.C] : registers[inst.C];
 									if (lhs.Type == LuaType.Number && rhs.Type == LuaType.Number)
 									{
 										registers[inst.A] = new LuaValue(lhs.AsNumberUnsafe() / rhs.AsNumberUnsafe());
 										pc++;
 										break;
 									}
-									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.Div, context);
-									registers[inst.A] = mmResult ?? ArithOp(lhs, rhs, ArithOpKind.Div, inst, frame, pc);
+									if (TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.Div, context, out var mmResult))
+										registers[inst.A] = mmResult;
+									else
+										registers[inst.A] = ArithOp(lhs, rhs, ArithOpKind.Div, frame, pc);
 									pc++;
 									break;
 								}
 
 							case OpCode.IDIV:
 								{
-									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
-									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
+									var lhs = (inst.Flags & OpFlags.KB) != 0 ? constants[inst.B] : registers[inst.B];
+									var rhs = (inst.Flags & OpFlags.KC) != 0 ? constants[inst.C] : registers[inst.C];
 									if (lhs.Type == LuaType.Number && rhs.Type == LuaType.Number)
 									{
 										registers[inst.A] = new LuaValue(Math.Floor(lhs.AsNumberUnsafe() / rhs.AsNumberUnsafe()));
 										pc++;
 										break;
 									}
-									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.IDiv, context);
-									registers[inst.A] = mmResult ?? ArithOp(lhs, rhs, ArithOpKind.IDiv, inst, frame, pc);
+									if (TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.IDiv, context, out var mmResult))
+										registers[inst.A] = mmResult;
+									else
+										registers[inst.A] = ArithOp(lhs, rhs, ArithOpKind.IDiv, frame, pc);
 									pc++;
 									break;
 								}
 
 							case OpCode.EQ:
 								{
-									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
-									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
-									var mmResult = TryComparisonMetamethod(lhs, rhs, LuaMetatableEvent.Eq, context);
-									registers[inst.A] = mmResult.HasValue
-										? LuaValue.FromBoolean(mmResult.Value)
-										: CompareOp(lhs, rhs, CompareOpKind.Eq, inst, frame, pc);
+									var lhs = (inst.Flags & OpFlags.KB) != 0 ? constants[inst.B] : registers[inst.B];
+									var rhs = (inst.Flags & OpFlags.KC) != 0 ? constants[inst.C] : registers[inst.C];
+									if (TryComparisonMetamethod(lhs, rhs, LuaMetatableEvent.Eq, context, out var mmResult))
+										registers[inst.A] = LuaValue.FromBoolean(mmResult);
+									else
+										registers[inst.A] = CompareOp(lhs, rhs, CompareOpKind.Eq, frame, pc);
 									pc++;
 									break;
 								}
 
 							case OpCode.LT:
 								{
-									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
-									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
+									var lhs = (inst.Flags & OpFlags.KB) != 0 ? constants[inst.B] : registers[inst.B];
+									var rhs = (inst.Flags & OpFlags.KC) != 0 ? constants[inst.C] : registers[inst.C];
 									// Try __lt first, then fall back to __le on swapped operands (Lua 5.3 semantics).
-									var mmResult = TryComparisonMetamethod(lhs, rhs, LuaMetatableEvent.Lt, context);
-									if (mmResult.HasValue)
+									if (TryComparisonMetamethod(lhs, rhs, LuaMetatableEvent.Lt, context, out var mmResult))
 									{
-										registers[inst.A] = LuaValue.FromBoolean(mmResult.Value);
+										registers[inst.A] = LuaValue.FromBoolean(mmResult);
 									}
 									else
 									{
-										var mmLeSwapped = TryComparisonMetamethod(rhs, lhs, LuaMetatableEvent.Le, context);
-										registers[inst.A] = mmLeSwapped.HasValue
-											? LuaValue.FromBoolean(!mmLeSwapped.Value)
-											: CompareOp(lhs, rhs, CompareOpKind.Lt, inst, frame, pc);
+										if (TryComparisonMetamethod(rhs, lhs, LuaMetatableEvent.Le, context, out var mmLeSwapped))
+											registers[inst.A] = LuaValue.FromBoolean(!mmLeSwapped);
+										else
+											registers[inst.A] = CompareOp(lhs, rhs, CompareOpKind.Lt, frame, pc);
 									}
 									pc++;
 									break;
@@ -746,20 +759,19 @@ namespace AsyncLua.Interpreting
 
 							case OpCode.LE:
 								{
-									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
-									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
+									var lhs = (inst.Flags & OpFlags.KB) != 0 ? constants[inst.B] : registers[inst.B];
+									var rhs = (inst.Flags & OpFlags.KC) != 0 ? constants[inst.C] : registers[inst.C];
 									// Try __le first, then fall back to __lt on swapped operands (Lua 5.3 semantics).
-									var mmResult = TryComparisonMetamethod(lhs, rhs, LuaMetatableEvent.Le, context);
-									if (mmResult.HasValue)
+									if (TryComparisonMetamethod(lhs, rhs, LuaMetatableEvent.Le, context, out var mmResult))
 									{
-										registers[inst.A] = LuaValue.FromBoolean(mmResult.Value);
+										registers[inst.A] = LuaValue.FromBoolean(mmResult);
 									}
 									else
 									{
-										var mmLtSwapped = TryComparisonMetamethod(rhs, lhs, LuaMetatableEvent.Lt, context);
-										registers[inst.A] = mmLtSwapped.HasValue
-											? LuaValue.FromBoolean(!mmLtSwapped.Value)
-											: CompareOp(lhs, rhs, CompareOpKind.Le, inst, frame, pc);
+										if (TryComparisonMetamethod(rhs, lhs, LuaMetatableEvent.Lt, context, out var mmLtSwapped))
+											registers[inst.A] = LuaValue.FromBoolean(!mmLtSwapped);
+										else
+											registers[inst.A] = CompareOp(lhs, rhs, CompareOpKind.Le, frame, pc);
 									}
 									pc++;
 									break;
@@ -767,20 +779,19 @@ namespace AsyncLua.Interpreting
 
 							case OpCode.GT:
 								{
-									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
-									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
+									var lhs = (inst.Flags & OpFlags.KB) != 0 ? constants[inst.B] : registers[inst.B];
+									var rhs = (inst.Flags & OpFlags.KC) != 0 ? constants[inst.C] : registers[inst.C];
 									// GT: try __lt on swapped operands (b < a), then fallback.
-									var mmResult = TryComparisonMetamethod(rhs, lhs, LuaMetatableEvent.Lt, context);
-									if (mmResult.HasValue)
+									if (TryComparisonMetamethod(rhs, lhs, LuaMetatableEvent.Lt, context, out var mmResult))
 									{
-										registers[inst.A] = LuaValue.FromBoolean(mmResult.Value);
+										registers[inst.A] = LuaValue.FromBoolean(mmResult);
 									}
 									else
 									{
-										var mmLe = TryComparisonMetamethod(lhs, rhs, LuaMetatableEvent.Le, context);
-										registers[inst.A] = mmLe.HasValue
-											? LuaValue.FromBoolean(!mmLe.Value)
-											: CompareOp(lhs, rhs, CompareOpKind.Gt, inst, frame, pc);
+										if (TryComparisonMetamethod(lhs, rhs, LuaMetatableEvent.Le, context, out var mmLe))
+											registers[inst.A] = LuaValue.FromBoolean(!mmLe);
+										else
+											registers[inst.A] = CompareOp(lhs, rhs, CompareOpKind.Gt, frame, pc);
 									}
 									pc++;
 									break;
@@ -788,20 +799,19 @@ namespace AsyncLua.Interpreting
 
 							case OpCode.GE:
 								{
-									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
-									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
+									var lhs = (inst.Flags & OpFlags.KB) != 0 ? constants[inst.B] : registers[inst.B];
+									var rhs = (inst.Flags & OpFlags.KC) != 0 ? constants[inst.C] : registers[inst.C];
 									// GE: try __le on swapped operands (b <= a), then fallback.
-									var mmResult = TryComparisonMetamethod(rhs, lhs, LuaMetatableEvent.Le, context);
-									if (mmResult.HasValue)
+									if (TryComparisonMetamethod(rhs, lhs, LuaMetatableEvent.Le, context, out var mmResult))
 									{
-										registers[inst.A] = LuaValue.FromBoolean(mmResult.Value);
+										registers[inst.A] = LuaValue.FromBoolean(mmResult);
 									}
 									else
 									{
-										var mmLt = TryComparisonMetamethod(lhs, rhs, LuaMetatableEvent.Lt, context);
-										registers[inst.A] = mmLt.HasValue
-											? LuaValue.FromBoolean(!mmLt.Value)
-											: CompareOp(lhs, rhs, CompareOpKind.Ge, inst, frame, pc);
+										if (TryComparisonMetamethod(lhs, rhs, LuaMetatableEvent.Lt, context, out var mmLt))
+											registers[inst.A] = LuaValue.FromBoolean(!mmLt);
+										else
+											registers[inst.A] = CompareOp(lhs, rhs, CompareOpKind.Ge, frame, pc);
 									}
 									pc++;
 									break;
@@ -809,24 +819,26 @@ namespace AsyncLua.Interpreting
 
 							case OpCode.POW:
 								{
-									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
-									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
+									var lhs = (inst.Flags & OpFlags.KB) != 0 ? constants[inst.B] : registers[inst.B];
+									var rhs = (inst.Flags & OpFlags.KC) != 0 ? constants[inst.C] : registers[inst.C];
 									if (lhs.Type == LuaType.Number && rhs.Type == LuaType.Number)
 									{
 										registers[inst.A] = new LuaValue(Math.Pow(lhs.AsNumberUnsafe(), rhs.AsNumberUnsafe()));
 										pc++;
 										break;
 									}
-									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.Pow, context);
-									registers[inst.A] = mmResult ?? ArithOp(lhs, rhs, ArithOpKind.Pow, inst, frame, pc);
+									if (TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.Pow, context, out var mmResult))
+										registers[inst.A] = mmResult;
+									else
+										registers[inst.A] = ArithOp(lhs, rhs, ArithOpKind.Pow, frame, pc);
 									pc++;
 									break;
 								}
 
 							case OpCode.MOD:
 								{
-									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
-									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
+									var lhs = (inst.Flags & OpFlags.KB) != 0 ? constants[inst.B] : registers[inst.B];
+									var rhs = (inst.Flags & OpFlags.KC) != 0 ? constants[inst.C] : registers[inst.C];
 									if (lhs.Type == LuaType.Number && rhs.Type == LuaType.Number)
 									{
 										var ma = lhs.AsNumberUnsafe();
@@ -837,18 +849,19 @@ namespace AsyncLua.Interpreting
 										pc++;
 										break;
 									}
-									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.Mod, context);
-									registers[inst.A] = mmResult ?? ArithOp(lhs, rhs, ArithOpKind.Mod, inst, frame, pc);
+									if (TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.Mod, context, out var mmResult))
+										registers[inst.A] = mmResult;
+									else
+										registers[inst.A] = ArithOp(lhs, rhs, ArithOpKind.Mod, frame, pc);
 									pc++;
 									break;
 								}
 
 							case OpCode.CONCAT:
 								{
-									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
-									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
-									var result = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.Concat, context);
-									if (result == null)
+									var lhs = (inst.Flags & OpFlags.KB) != 0 ? constants[inst.B] : registers[inst.B];
+									var rhs = (inst.Flags & OpFlags.KC) != 0 ? constants[inst.C] : registers[inst.C];
+									if (!TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.Concat, context, out var result))
 									{
 										// In Lua, only strings and numbers can be concatenated;
 										// numbers are converted to strings automatically.
@@ -861,28 +874,27 @@ namespace AsyncLua.Interpreting
 										rhs.TryToString(out var sb);
 										result = new LuaValue(sa + sb);
 									}
-									registers[inst.A] = result!.Value;
+									registers[inst.A] = result;
 									pc++;
 									break;
 								}
 
 							case OpCode.UNM:
 								{
-									var operand = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
+									var operand = (inst.Flags & OpFlags.KB) != 0 ? constants[inst.B] : registers[inst.B];
 									if (operand.Type == LuaType.Number)
 									{
 										registers[inst.A] = new LuaValue(-operand.AsNumberUnsafe());
 										pc++;
 										break;
 									}
-									var result = TryUnaryMetamethod(operand, LuaMetatableEvent.Unm, context);
-									if (result == null)
+									if (!TryUnaryMetamethod(operand, LuaMetatableEvent.Unm, context, out var result))
 									{
 										if (!operand.TryToNumber(out var value))
 											throw RuntimeError($"Cannot perform arithmetic (unary minus) on a '{operand.TypeName}' value (must have __unm metamethod or be a number).", frame.Function, pc);
 										result = new LuaValue(-value);
 									}
-									registers[inst.A] = result!.Value;
+									registers[inst.A] = result;
 									pc++;
 									break;
 								}
@@ -890,16 +902,15 @@ namespace AsyncLua.Interpreting
 							case OpCode.NOT:
 								{
 									registers[inst.A] = LuaValue.FromBoolean(
-										!GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc).ToBoolean());
+										!((inst.Flags & OpFlags.KB) != 0 ? constants[inst.B] : registers[inst.B]).ToBoolean());
 									pc++;
 									break;
 								}
 
 							case OpCode.LEN:
 								{
-									var operand = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
-									var result = TryUnaryMetamethod(operand, LuaMetatableEvent.Len, context);
-									if (result == null)
+									var operand = (inst.Flags & OpFlags.KB) != 0 ? constants[inst.B] : registers[inst.B];
+									if (!TryUnaryMetamethod(operand, LuaMetatableEvent.Len, context, out var result))
 									{
 										switch (operand.Type)
 										{
@@ -915,71 +926,80 @@ namespace AsyncLua.Interpreting
 												throw RuntimeError($"Cannot get length of a '{operand.TypeName}' value (must have __len metamethod or be a string or table).", frame.Function, pc);
 										}
 									}
-									registers[inst.A] = result!.Value;
+									registers[inst.A] = result;
 									pc++;
 									break;
 								}
 
 							case OpCode.NE:
 								{
-									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
-									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
+									var lhs = (inst.Flags & OpFlags.KB) != 0 ? constants[inst.B] : registers[inst.B];
+									var rhs = (inst.Flags & OpFlags.KC) != 0 ? constants[inst.C] : registers[inst.C];
 									// NE: try __eq metamethod, then negate.
-									var mmResult = TryComparisonMetamethod(lhs, rhs, LuaMetatableEvent.Eq, context);
-									if (mmResult.HasValue)
-										registers[inst.A] = LuaValue.FromBoolean(!mmResult.Value);
+									if (TryComparisonMetamethod(lhs, rhs, LuaMetatableEvent.Eq, context, out var mmResult))
+										registers[inst.A] = LuaValue.FromBoolean(!mmResult);
 									else
-										registers[inst.A] = CompareOp(lhs, rhs, CompareOpKind.Ne, inst, frame, pc);
+										registers[inst.A] = CompareOp(lhs, rhs, CompareOpKind.Ne, frame, pc);
 									pc++;
 									break;
 								}
 
 							case OpCode.BAND:
 								{
-									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
-									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
-									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.BAnd, context);
-									registers[inst.A] = mmResult ?? BitwiseOp(lhs, rhs, BitwiseOpKind.And, inst, frame, pc);
+									var lhs = (inst.Flags & OpFlags.KB) != 0 ? constants[inst.B] : registers[inst.B];
+									var rhs = (inst.Flags & OpFlags.KC) != 0 ? constants[inst.C] : registers[inst.C];
+									if (TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.BAnd, context, out var mmResult))
+										registers[inst.A] = mmResult;
+									else
+										registers[inst.A] = BitwiseOp(lhs, rhs, BitwiseOpKind.And, frame, pc);
 									pc++;
 									break;
 								}
 
 							case OpCode.BOR:
 								{
-									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
-									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
-									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.BOr, context);
-									registers[inst.A] = mmResult ?? BitwiseOp(lhs, rhs, BitwiseOpKind.Or, inst, frame, pc);
+									var lhs = (inst.Flags & OpFlags.KB) != 0 ? constants[inst.B] : registers[inst.B];
+									var rhs = (inst.Flags & OpFlags.KC) != 0 ? constants[inst.C] : registers[inst.C];
+									if (TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.BOr, context, out var mmResult))
+										registers[inst.A] = mmResult;
+									else
+										registers[inst.A] = BitwiseOp(lhs, rhs, BitwiseOpKind.Or, frame, pc);
 									pc++;
 									break;
 								}
 
 							case OpCode.BXOR:
 								{
-									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
-									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
-									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.BXor, context);
-									registers[inst.A] = mmResult ?? BitwiseOp(lhs, rhs, BitwiseOpKind.Xor, inst, frame, pc);
+									var lhs = (inst.Flags & OpFlags.KB) != 0 ? constants[inst.B] : registers[inst.B];
+									var rhs = (inst.Flags & OpFlags.KC) != 0 ? constants[inst.C] : registers[inst.C];
+									if (TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.BXor, context, out var mmResult))
+										registers[inst.A] = mmResult;
+									else
+										registers[inst.A] = BitwiseOp(lhs, rhs, BitwiseOpKind.Xor, frame, pc);
 									pc++;
 									break;
 								}
 
 							case OpCode.SHL:
 								{
-									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
-									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
-									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.ShL, context);
-									registers[inst.A] = mmResult ?? BitwiseOp(lhs, rhs, BitwiseOpKind.Shl, inst, frame, pc);
+									var lhs = (inst.Flags & OpFlags.KB) != 0 ? constants[inst.B] : registers[inst.B];
+									var rhs = (inst.Flags & OpFlags.KC) != 0 ? constants[inst.C] : registers[inst.C];
+									if (TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.ShL, context, out var mmResult))
+										registers[inst.A] = mmResult;
+									else
+										registers[inst.A] = BitwiseOp(lhs, rhs, BitwiseOpKind.Shl, frame, pc);
 									pc++;
 									break;
 								}
 
 							case OpCode.SHR:
 								{
-									var lhs = GetRK(registers, constants, inst.B, inst.Flags.HasFlag(OpFlags.KB), frame, pc);
-									var rhs = GetRK(registers, constants, inst.C, inst.Flags.HasFlag(OpFlags.KC), frame, pc);
-									var mmResult = TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.ShR, context);
-									registers[inst.A] = mmResult ?? BitwiseOp(lhs, rhs, BitwiseOpKind.Shr, inst, frame, pc);
+									var lhs = (inst.Flags & OpFlags.KB) != 0 ? constants[inst.B] : registers[inst.B];
+									var rhs = (inst.Flags & OpFlags.KC) != 0 ? constants[inst.C] : registers[inst.C];
+									if (TryBinaryMetamethod(lhs, rhs, LuaMetatableEvent.ShR, context, out var mmResult))
+										registers[inst.A] = mmResult;
+									else
+										registers[inst.A] = BitwiseOp(lhs, rhs, BitwiseOpKind.Shr, frame, pc);
 									pc++;
 									break;
 								}
@@ -987,7 +1007,9 @@ namespace AsyncLua.Interpreting
 							case OpCode.TRY:
 								{
 									int catchReg = inst.A; // 0xFF = none
-									int catchPC = pc + 1 + GetSignedOffset(inst);
+									int catchPC = pc + 1 + (inst.Flags.HasFlag(OpFlags.SignedBX)
+										? unchecked((short)inst.B)
+										: inst.B);
 									tryHandlers.Push(new TryHandlerInfo
 									{
 										CatchPC = catchPC,
@@ -1237,7 +1259,9 @@ namespace AsyncLua.Interpreting
 										throw RuntimeError("Operands in for loop must be numbers.", frame.Function, pc);
 
 									registers[inst.A] = new LuaValue(s - st);
-									pc += GetSignedOffset(inst);
+									pc += inst.Flags.HasFlag(OpFlags.SignedBX)
+										? unchecked((short)inst.B)
+										: inst.B;
 									break;
 								}
 
@@ -1261,7 +1285,9 @@ namespace AsyncLua.Interpreting
 										cont = c >= l;
 
 									if (cont)
-										pc += GetSignedOffset(inst);
+										pc += inst.Flags.HasFlag(OpFlags.SignedBX)
+											? unchecked((short)inst.B)
+											: inst.B;
 									else
 										pc++;
 									break;
@@ -1310,7 +1336,9 @@ namespace AsyncLua.Interpreting
 									// R[A] (the iterator function) is preserved across iterations.
 									if (registers[inst.A + 2].Type != LuaType.Nil)
 									{
-										pc += GetSignedOffset(inst);
+										pc += inst.Flags.HasFlag(OpFlags.SignedBX)
+											? unchecked((short)inst.B)
+											: inst.B;
 									}
 									else
 									{
@@ -1575,9 +1603,9 @@ namespace AsyncLua.Interpreting
 		/// <summary>
 		/// Attempts to invoke a binary metamethod synchronously.
 		/// </summary>
-		private static LuaValue? TryBinaryMetamethod(
+		private static bool TryBinaryMetamethod(
 			LuaValue lhs, LuaValue rhs, LuaValue evt,
-			LuaCallingContext context)
+			LuaCallingContext context, out LuaValue result)
 		{
 			// Try left operand first.
 			var mmLhs = GetMetamethod(context.State, lhs, evt);
@@ -1589,8 +1617,9 @@ namespace AsyncLua.Interpreting
 				var savedRhs = StripMetatable(rhs);
 				try
 				{
-					var result = funcLhs.Invoke(context, new[] { lhs, rhs });
-					return result.Length > 0 ? result[0] : LuaValue.Nil;
+					var ret = funcLhs.Invoke(context, new[] { lhs, rhs });
+					result = ret.Length > 0 ? ret[0] : LuaValue.Nil;
+					return true;
 				}
 				finally
 				{
@@ -1607,8 +1636,9 @@ namespace AsyncLua.Interpreting
 				var savedRhs = StripMetatable(rhs);
 				try
 				{
-					var result = funcRhs.Invoke(context, new[] { lhs, rhs });
-					return result.Length > 0 ? result[0] : LuaValue.Nil;
+					var ret = funcRhs.Invoke(context, new[] { lhs, rhs });
+					result = ret.Length > 0 ? ret[0] : LuaValue.Nil;
+					return true;
 				}
 				finally
 				{
@@ -1616,17 +1646,17 @@ namespace AsyncLua.Interpreting
 					RestoreMetatable(rhs, savedRhs);
 				}
 			}
-
-			return null;
+			result = LuaValue.Nil;
+			return false;
 		}
 
 
 		/// <summary>
 		/// Attempts to invoke a unary metamethod synchronously.
 		/// </summary>
-		private static LuaValue? TryUnaryMetamethod(
+		private static bool TryUnaryMetamethod(
 			LuaValue operand, LuaValue evt,
-			LuaCallingContext context)
+			LuaCallingContext context, out LuaValue result)
 		{
 			var mm = GetMetamethod(context.State, operand, evt);
 			if (mm.TryGetFunction(out var func))
@@ -1636,35 +1666,37 @@ namespace AsyncLua.Interpreting
 				var saved = StripMetatable(operand);
 				try
 				{
-					var result = func.Invoke(context, new[] { operand });
-					return result.Length > 0 ? result[0] : LuaValue.Nil;
+					var ret = func.Invoke(context, new[] { operand });
+					result = ret.Length > 0 ? ret[0] : LuaValue.Nil;
+					return true;
 				}
 				finally
 				{
 					RestoreMetatable(operand, saved);
 				}
 			}
-			return null;
+			result = LuaValue.Nil;
+			return false;
 		}
 
 
 		/// <summary>
 		/// Attempts to invoke a comparison metamethod synchronously.
 		/// </summary>
-		private static bool? TryComparisonMetamethod(
+		private static bool TryComparisonMetamethod(
 			LuaValue lhs, LuaValue rhs, LuaValue evt,
-			LuaCallingContext context)
+			LuaCallingContext context, out bool result)
 		{
 			// Helper to safely invoke a comparison metamethod, stripping metatables
 			// to prevent infinite recursion.
-			bool? InvokeSafely(LuaFunction func)
+			bool InvokeSafely(LuaFunction func)
 			{
 				var savedLhs = StripMetatable(lhs);
 				var savedRhs = StripMetatable(rhs);
 				try
 				{
-					var result = func.Invoke(context, new[] { lhs, rhs });
-					return result.Length > 0 && result[0].ToBoolean();
+					var ret = func.Invoke(context, new[] { lhs, rhs });
+					return ret.Length > 0 && ret[0].ToBoolean();
 				}
 				finally
 				{
@@ -1679,54 +1711,20 @@ namespace AsyncLua.Interpreting
 			if (mmLhs.Type != LuaType.Nil && mmLhs == mmRhs)
 			{
 				if (mmLhs.TryGetFunction(out var func))
-					return InvokeSafely(func);
+				{
+					result = InvokeSafely(func);
+					return true;
+				}
 			}
-			return null;
-		}
-
-
-
-		// ── Operand resolution ────────────────────────────────────────
-
-		/// <summary>
-		/// Resolves an operand: if <paramref name="isConstant"/> is <see langword="true"/>,
-		/// reads from the constant pool; otherwise reads from the register file.
-		/// </summary>
-		[MethodImpl(MethodImplOptions.AggressiveInlining)]
-		private static LuaValue GetRK(in LuaValue[] registers, in LuaValue[] constants, in ushort value,
-			in bool isConstant, in CallStackFrame frame, in int pc)
-		{
-			if (isConstant)
-			{
-				if (value >= constants.Length)
-					throw RuntimeError($"GetRK: constant index {value} out of range (constants length={constants.Length})", frame.Function, pc);
-				return constants[value];
-			}
-			else
-			{
-				if (value >= registers.Length)
-					throw RuntimeError($"GetRK: register index {value} out of range (constants length={constants.Length})", frame.Function, pc);
-				return registers[value];
-			}
-		}
-
-		/// <summary>
-		/// Extracts the signed jump offset from an instruction.
-		/// If <see cref="OpFlags.SignedBX"/> is set, B is treated as a signed 16-bit value.
-		/// </summary>
-		[MethodImpl(MethodImplOptions.AggressiveInlining)]
-		private static int GetSignedOffset(Instruction inst)
-		{
-			return inst.Flags.HasFlag(OpFlags.SignedBX)
-				? unchecked((short)inst.B)
-				: inst.B;
+			result = false;
+			return false;
 		}
 
 		// ── Arithmetic ─────────────────────────────────────────────────
 
 		private enum ArithOpKind { Add, Sub, Mul, Div, IDiv, Pow, Mod }
 
-		private static LuaValue ArithOp(LuaValue lhs, LuaValue rhs, ArithOpKind kind, Instruction inst, CallStackFrame frame, int pc)
+		private static LuaValue ArithOp(LuaValue lhs, LuaValue rhs, ArithOpKind kind, CallStackFrame frame, int pc)
 		{
 			if (!lhs.TryToNumber(out var a) || !rhs.TryToNumber(out var b))
 			{
@@ -1753,7 +1751,7 @@ namespace AsyncLua.Interpreting
 		private enum CompareOpKind { Eq, Lt, Le, Gt, Ge, Ne }
 
 		private static LuaValue CompareOp(in LuaValue lhs, in LuaValue rhs, in CompareOpKind kind,
-			in Instruction inst, in CallStackFrame frame, in int pc)
+			in CallStackFrame frame, in int pc)
 		{
 			switch (kind)
 			{
@@ -1857,9 +1855,9 @@ namespace AsyncLua.Interpreting
 		/// Both operands must be convertible to integers (Lua 5.3+ semantics).
 		/// </summary>
 		private static LuaValue BitwiseOp(in LuaValue lhs, in LuaValue rhs, in BitwiseOpKind kind,
-			in Instruction inst, in CallStackFrame frame, in int pc)
+			in CallStackFrame frame, in int pc)
 		{
-			if (!TryToInteger(lhs, out var a) || !TryToInteger(rhs, out var b))
+			if (!lhs.TryRead(out long a) || !rhs.TryRead(out long b))
 				throw RuntimeError($"Cannot perform bitwise operation on non-integer values.", frame.Function, pc);
 
 			long result = kind switch
@@ -1895,25 +1893,6 @@ namespace AsyncLua.Interpreting
 			/// Prevents re-entering the same catch block.
 			/// </summary>
 			public bool Used;
-		}
-
-		/// <summary>
-		/// Attempts to convert a <see cref="LuaValue"/> to a 64-bit signed integer
-		/// following Lua 5.3+ conversion rules (must be an exact integer value).
-		/// </summary>
-		private static bool TryToInteger(LuaValue value, out long result)
-		{
-			if (value.TryToNumber(out var d))
-			{
-				// Must be a finite, exact integer value.
-				if (!double.IsInfinity(d) && d == Math.Floor(d) && d >= long.MinValue && d <= long.MaxValue)
-				{
-					result = (long)d;
-					return true;
-				}
-			}
-			result = 0;
-			return false;
 		}
 	}
 }

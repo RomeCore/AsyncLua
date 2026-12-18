@@ -46,9 +46,8 @@ namespace AsyncLua.Values
 		/// The Lua type tag of this value.
 		/// </summary>
 		public readonly LuaType Type;
-
-		private readonly double _number;
 		private readonly object? _reference;
+		private readonly double _number;
 
 		private LuaValue(LuaType type, double number, object? reference)
 		{

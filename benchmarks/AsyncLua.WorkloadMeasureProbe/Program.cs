@@ -16,19 +16,22 @@ state.SetGlobal("tick", new LuaCallbackFunction(
 		return [new LuaValue(stopwatch.Elapsed.TotalSeconds)];
 	}, "tick"));
 
-await state.ExecuteAsync("""
-	local iterations = 10000000
-	local t = {}
+var c = state.Compile("""
+    local iterations = 10000000
+    local t = {}
+    
+    for i = 1, iterations do
+        t[#t + 1] = i
+        if i % 1000000 == 0 then
+            tick(i)
+        end
+    end
+    
+    print("Finished")
+    """);
 
-	for i = 1, iterations do
-		t[#t + 1] = i
-		if i % 1000000 == 0 then
-			tick(i)
-		end
-	end
-
-	print("Finished")
-	""");
+Console.WriteLine(c.Prototype.Disassemble());
+await c.ExecuteAsync();
 
 stopwatch.Stop();
 Console.WriteLine($"TOTAL: {stopwatch.Elapsed.TotalSeconds:F2} s");
