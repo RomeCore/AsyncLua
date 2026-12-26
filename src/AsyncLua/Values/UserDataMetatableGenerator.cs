@@ -39,10 +39,17 @@ namespace AsyncLua.Values
 	/// (<c>operator ==</c> -> <c>__eq</c>, <c>operator +</c> -> <c>__add</c>, ...). An explicit attribute wins over
 	/// an operator, and both win over the convention-based metamethods listed above.
 	/// </para>
+	/// <para>
+	/// Every type also has a second, static metatable carried by a static type object
+	/// (<see cref="CreateStaticObject"/>): its <c>__index</c> exposes the static members only, its <c>__call</c>
+	/// constructs instances through the public constructors, and <see cref="LuaStaticAttribute"/> chooses whether a
+	/// static member is shown on instances too.
+	/// </para>
 	/// </remarks>
 	public static class UserDataMetatableGenerator
 	{
-		private static readonly ConcurrentDictionary<Type, LuaTable> _cache = new();
+		private static readonly ConcurrentDictionary<(Type Type, bool IsStatic), LuaTable> _cache = new();
+		private static readonly ConcurrentDictionary<Type, LuaUserData> _staticObjects = new();
 
 		/// <summary>
 		/// Maps the C# operator method names the generator resolves to Lua metamethods.
@@ -77,24 +84,63 @@ namespace AsyncLua.Values
 		/// Gets or creates a cached metatable for the specified CLR type.
 		/// </summary>
 		/// <param name="type">The CLR type to generate a metatable for.</param>
+		/// <param name="isStatic">
+		/// <see langword="true"/> for the static metatable carried by a static type object (static members and
+		/// constructors); <see langword="false"/> for an instance userdata metatable.
+		/// </param>
 		/// <returns>A <see cref="LuaMetatable"/> that exposes the type's public members.</returns>
-		public static LuaTable GetOrCreate(Type type) =>
-			_cache.GetOrAdd(type, CreateMetatable);
+		public static LuaTable GetOrCreate(Type type, bool isStatic = false) =>
+			_cache.GetOrAdd((type, isStatic), key => CreateMetatable(key.Type, key.IsStatic));
 
 		/// <summary>
-		/// Gets or creates a cached metatable for the type of the specified object.
+		/// Gets or creates a cached metatable for the userdata: the static metatable when the userdata wraps a
+		/// <see cref="Type"/> (a static type object), the instance metatable otherwise.
 		/// </summary>
 		/// <param name="userData">The userdata whose CLR type is used for lookup.</param>
 		/// <returns>A <see cref="LuaMetatable"/> that exposes the type's public members.</returns>
 		public static LuaTable GetOrCreate(LuaUserData userData) =>
-			GetOrCreate(userData.Target.GetType());
+			userData.Target is Type type
+				? GetOrCreate(type, isStatic: true)
+				: GetOrCreate(userData.Target.GetType());
 
 		/// <summary>
 		/// Creates a metatable for the specified CLR type (always creates a new one; does not cache).
 		/// </summary>
 		/// <param name="type">The CLR type to generate a metatable for.</param>
+		/// <param name="isStatic">
+		/// <see langword="true"/> for the static metatable carried by a static type object; <see langword="false"/>
+		/// for an instance userdata metatable.
+		/// </param>
 		/// <returns>A <see cref="LuaMetatable"/> that exposes the type's public members.</returns>
-		public static LuaTable CreateMetatable(Type type)
+		/// <exception cref="InvalidOperationException"><see cref="LuaStaticAttribute"/> is put on an instance member.</exception>
+		public static LuaTable CreateMetatable(Type type, bool isStatic = false)
+		{
+			ValidateStaticAttributes(type);
+
+			return isStatic ? CreateStaticMetatable(type) : CreateInstanceMetatable(type);
+		}
+
+		/// <summary>
+		/// Gets the userdata that stands for the CLR type itself: its metatable exposes the static members and the
+		/// public constructors of the type, through <c>__index</c> and <c>__call</c> respectively.
+		/// </summary>
+		/// <param name="type">The CLR type the object stands for.</param>
+		/// <returns>The cached static object of the type.</returns>
+		/// <exception cref="ArgumentNullException"><paramref name="type"/> is <see langword="null"/>.</exception>
+		public static LuaUserData CreateStaticObject(Type type)
+		{
+			if (type is null)
+				throw new ArgumentNullException(nameof(type));
+
+			return _staticObjects.GetOrAdd(type, static t =>
+			{
+				var userData = new LuaUserData(t, t.Name);
+				userData.Metatable = GetOrCreate(t, isStatic: true);
+				return userData;
+			});
+		}
+
+		private static LuaTable CreateInstanceMetatable(Type type)
 		{
 			var mt = new LuaTable();
 
@@ -104,8 +150,8 @@ namespace AsyncLua.Values
 
 			// Structural events belong to the generator and cannot be overridden.
 			mt.Set(LuaMetatableEvent.Name, new LuaValue(type.FullName ?? type.Name));
-			mt.Set(LuaMetatableEvent.Index, CreateIndexFunction(type));
-			mt.Set(LuaMetatableEvent.NewIndex, CreateNewIndexFunction(type));
+			mt.Set(LuaMetatableEvent.Index, CreateIndexFunction(type, isStatic: false));
+			mt.Set(LuaMetatableEvent.NewIndex, CreateNewIndexFunction(type, isStatic: false));
 			mt.Set(LuaMetatableEvent.MetaTable, new LuaValue("This userdata metatable is protected."));
 
 			if (!mt.ContainsKey(LuaMetatableEvent.ToString))
@@ -125,6 +171,54 @@ namespace AsyncLua.Values
 		}
 
 		/// <summary>
+		/// Creates the metatable of a static type object: static members through <c>__index</c>/<c>__newindex</c> and
+		/// constructors through <c>__call</c>. No metamethods or operators are attached - they describe instances.
+		/// </summary>
+		private static LuaTable CreateStaticMetatable(Type type)
+		{
+			var mt = new LuaTable();
+
+			mt.Set(LuaMetatableEvent.Name, new LuaValue(type.FullName ?? type.Name));
+			mt.Set(LuaMetatableEvent.Index, CreateIndexFunction(type, isStatic: true));
+			mt.Set(LuaMetatableEvent.NewIndex, CreateNewIndexFunction(type, isStatic: true));
+			mt.Set(LuaMetatableEvent.MetaTable, new LuaValue("This userdata metatable is protected."));
+			mt.Set(LuaMetatableEvent.ToString, CreateStaticToStringFunction(type));
+			mt.Set(LuaMetatableEvent.Call, CreateConstructorFunction(type));
+
+			return mt;
+		}
+
+		/// <summary>
+		/// Creates the <c>__tostring</c> of a static type object: <c>type:Namespace.Name</c>.
+		/// </summary>
+		private static LuaValue CreateStaticToStringFunction(Type type)
+		{
+			var text = $"type:{type.FullName ?? type.Name}";
+			return new LuaCallbackFunction((_, _) => [new LuaValue(text)], "__tostring");
+		}
+
+		/// <summary>
+		/// Creates the <c>__call</c> of a static type object: it constructs an instance through one of the public
+		/// constructors, or reports that the type cannot be constructed when it has none.
+		/// </summary>
+		private static LuaValue CreateConstructorFunction(Type type)
+		{
+			var constructors = type.GetConstructors(BindingFlags.Public | BindingFlags.Instance);
+			if (constructors.Length == 0)
+			{
+				LuaCallbackFunction.CallbackDelegate refuse = (_, _) =>
+					throw new LuaRuntimeException($"'{type.Name}' has no public constructor.");
+				return new LuaCallbackFunction(refuse, "__call");
+			}
+
+			var construct = LuaCallbackGenerator.CreateConstructor(constructors);
+
+			// A __call metamethod receives the object itself first; the constructor takes the arguments after it.
+			return new LuaCallbackFunction((ctx, args) =>
+				construct.Invoke(ctx, args.Length > 0 ? args.Skip(1).ToArray() : args), "__call");
+		}
+
+		/// <summary>
 		/// Wraps a CLR object in a <see cref="LuaUserData"/> with an auto-generated metatable
 		/// and attaches it to the specified global name in the Lua state.
 		/// </summary>
@@ -135,6 +229,9 @@ namespace AsyncLua.Values
 		/// <returns>The created <see cref="LuaUserData"/> instance.</returns>
 		public static LuaUserData RegisterObject(LuaState state, string name, object target, Type? type = null)
 		{
+			if (type is null && target is Type staticType)
+				return RegisterStaticObject(state, name, staticType);
+
 			var ud = new LuaUserData(target, target.GetType().Name);
 			ud.Metatable = GetOrCreate(type ?? target.GetType());
 			state.SetGlobal(name, ud);
@@ -152,6 +249,9 @@ namespace AsyncLua.Values
 		/// <returns>The created <see cref="LuaUserData"/> instance.</returns>
 		public static LuaUserData RegisterObject(LuaTable table, LuaValue key, object target, Type? type = null)
 		{
+			if (type is null && target is Type staticType)
+				return RegisterStaticObject(table, key, staticType);
+
 			var ud = new LuaUserData(target, target.GetType().Name);
 			ud.Metatable = GetOrCreate(type ?? target.GetType());
 			table.Set(key, ud);
@@ -159,9 +259,42 @@ namespace AsyncLua.Values
 		}
 
 		/// <summary>
-		/// Clears the cached metatables, forcing regeneration on next access.
+		/// Attaches the static object of a type (<see cref="CreateStaticObject"/>) to the specified global name in the
+		/// Lua state.
 		/// </summary>
-		public static void ClearCache() => _cache.Clear();
+		/// <param name="state">The Lua state to register into.</param>
+		/// <param name="name">The global name under which to expose the type.</param>
+		/// <param name="type">The CLR type the object stands for.</param>
+		/// <returns>The static object.</returns>
+		public static LuaUserData RegisterStaticObject(LuaState state, string name, Type type)
+		{
+			var userData = CreateStaticObject(type);
+			state.SetGlobal(name, (LuaValue)userData);
+			return userData;
+		}
+
+		/// <summary>
+		/// Attaches the static object of a type (<see cref="CreateStaticObject"/>) to the specified parent table.
+		/// </summary>
+		/// <param name="table">The Lua table to add the type object to.</param>
+		/// <param name="key">The key under which to store the type object.</param>
+		/// <param name="type">The CLR type the object stands for.</param>
+		/// <returns>The static object.</returns>
+		public static LuaUserData RegisterStaticObject(LuaTable table, LuaValue key, Type type)
+		{
+			var userData = CreateStaticObject(type);
+			table.Set(key, (LuaValue)userData);
+			return userData;
+		}
+
+		/// <summary>
+		/// Clears the cached metatables and static type objects, forcing regeneration on next access.
+		/// </summary>
+		public static void ClearCache()
+		{
+			_cache.Clear();
+			_staticObjects.Clear();
+		}
 
 		// ── Explicit metamethods ─────────────────────────────────────────
 
@@ -332,16 +465,25 @@ namespace AsyncLua.Values
 		/// <summary>
 		/// Builds a case-insensitive member lookup dictionary keyed by normalised names
 		/// (lowercased, with <c>'_'</c> and <c>'-'</c> stripped). Filters members by
-		/// <see cref="LuaHiddenAttribute"/> and <see cref="LuaVisibleAttribute"/>.
+		/// <see cref="LuaHiddenAttribute"/>, <see cref="LuaVisibleAttribute"/> and the surface they belong to
+		/// (<see cref="LuaStaticAttribute"/>).
 		/// </summary>
-		private static Dictionary<string, MemberInfo[]> BuildMemberLookup(Type type, bool includeNonPublic = false)
+		/// <param name="type">The CLR type to inspect.</param>
+		/// <param name="includeNonPublic">Whether non-public members are looked up (the rest of the visibility rules still apply).</param>
+		/// <param name="isStatic">
+		/// <see langword="true"/> for the static type object surface (static members only); <see langword="false"/> for
+		/// the instance surface (instance members plus the static ones whose surface is not static-only).
+		/// </param>
+		private static Dictionary<string, MemberInfo[]> BuildMemberLookup(Type type, bool includeNonPublic = false, bool isStatic = false)
 		{
-			var flags = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
+			var flags = BindingFlags.Public | BindingFlags.Static;
+			if (!isStatic)
+				flags |= BindingFlags.Instance;
 			if (includeNonPublic)
 				flags |= BindingFlags.NonPublic;
 
 			var members = type.GetMembers(flags)
-				.Where(m => IsMemberVisible(m))
+				.Where(member => IsOnSurface(member, isStatic) && IsMemberVisible(member))
 				.ToArray();
 
 			var lookup = new Dictionary<string, MemberInfo[]>(StringComparer.Ordinal);
@@ -364,6 +506,57 @@ namespace AsyncLua.Values
 			}
 
 			return lookup;
+		}
+
+		/// <summary>
+		/// Determines whether the member belongs to the surface being built: a static metatable takes static members
+		/// only, an instance metatable hides the static members marked <see cref="LuaStaticSurface.Static"/>.
+		/// </summary>
+		/// <param name="member">The member to check.</param>
+		/// <param name="isStatic">Whether the static type object surface is being built.</param>
+		private static bool IsOnSurface(MemberInfo member, bool isStatic)
+		{
+			var memberIsStatic = IsStaticMember(member);
+			if (isStatic)
+				return memberIsStatic;
+
+			if (!memberIsStatic)
+				return true;
+
+			return member.GetCustomAttribute<LuaStaticAttribute>()?.Surface != LuaStaticSurface.Static;
+		}
+
+		/// <summary>
+		/// Determines whether the member is a static one (a static method, property, field or event).
+		/// </summary>
+		/// <param name="member">The member to check.</param>
+		private static bool IsStaticMember(MemberInfo member) => member switch
+		{
+			MethodBase method => method.IsStatic,
+			PropertyInfo property => (property.GetMethod ?? property.SetMethod)?.IsStatic == true,
+			FieldInfo field => field.IsStatic,
+			EventInfo evt => (evt.AddMethod ?? evt.RemoveMethod)?.IsStatic == true,
+			_ => false,
+		};
+
+		/// <summary>
+		/// Throws when <see cref="LuaStaticAttribute"/> is put on a member that is not static: the attribute chooses
+		/// between the static and the instance surface, so on an instance member it has no meaning.
+		/// </summary>
+		/// <param name="type">The CLR type whose members are validated.</param>
+		private static void ValidateStaticAttributes(Type type)
+		{
+			const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic
+				| BindingFlags.Instance | BindingFlags.Static;
+
+			foreach (var member in type.GetMembers(all))
+			{
+				if (member.GetCustomAttribute<LuaStaticAttribute>() is null || IsStaticMember(member))
+					continue;
+
+				throw new InvalidOperationException(
+					$"'{type.Name}.{member.Name}': [LuaStatic] applies to static members only.");
+			}
 		}
 
 		/// <summary>
@@ -409,9 +602,9 @@ namespace AsyncLua.Values
 
 		// ── __index ──────────────────────────────────────────────────────
 
-		private static LuaValue CreateIndexFunction(Type type)
+		private static LuaValue CreateIndexFunction(Type type, bool isStatic)
 		{
-			var lookup = BuildMemberLookup(type, includeNonPublic: true);
+			var lookup = BuildMemberLookup(type, includeNonPublic: true, isStatic);
 
 			return new LuaCallbackFunction(
 				(ctx, args) =>
@@ -484,9 +677,9 @@ namespace AsyncLua.Values
 
 		// ── __newindex ──────────────────────────────────────────────────
 
-		private static LuaValue CreateNewIndexFunction(Type type)
+		private static LuaValue CreateNewIndexFunction(Type type, bool isStatic)
 		{
-			var lookup = BuildMemberLookup(type, includeNonPublic: true);
+			var lookup = BuildMemberLookup(type, includeNonPublic: true, isStatic);
 
 			return new LuaCallbackFunction(
 				(ctx, args) =>
@@ -558,7 +751,7 @@ namespace AsyncLua.Values
 
 		// ── Event accessor ───────────────────────────────────────────────
 
-		private static LuaValue CreateEventAccessor(EventInfo evt, object target)
+		private static LuaValue CreateEventAccessor(EventInfo evt, object? target)
 		{
 			return new LuaCallbackFunction((ctx, args) =>
 			{
@@ -572,9 +765,9 @@ namespace AsyncLua.Values
 				try
 				{
 					if (add)
-						evt.AddMethod!.Invoke(target, new object[] { d });
+						evt.AddMethod!.Invoke(evt.AddMethod.IsStatic ? null : target, new object[] { d });
 					else
-						evt.RemoveMethod!.Invoke(target, new object[] { d });
+						evt.RemoveMethod!.Invoke(evt.RemoveMethod.IsStatic ? null : target, new object[] { d });
 				}
 				catch (Exception ex)
 				{

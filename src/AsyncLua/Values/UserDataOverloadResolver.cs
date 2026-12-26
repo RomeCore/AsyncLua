@@ -59,14 +59,14 @@ namespace AsyncLua.Values
 		/// Hidden parameters (<see cref="LuaCallingContext"/> and <see cref="CancellationToken"/>)
 		/// are automatically excluded from matching.
 		/// </summary>
-		/// <param name="methods">The candidate methods (same name, different signatures).</param>
+		/// <param name="methods">The candidate methods or constructors (same name, different signatures).</param>
 		/// <param name="args">The Lua arguments passed from the script.</param>
 		/// <param name="bestScore">The compatibility score of the best match (lower is better).</param>
-		/// <returns>The best matching method, or <see langword="null"/> if none is compatible.</returns>
-		public static MethodInfo? ResolveOverload(MethodInfo[] methods, LuaValue[] args, out int bestScore)
+		/// <returns>The best matching method or constructor, or <see langword="null"/> if none is compatible.</returns>
+		public static T? ResolveOverload<T>(T[] methods, LuaValue[] args, out int bestScore) where T : MethodBase
 		{
 			bestScore = int.MaxValue;
-			MethodInfo? best = null;
+			T? best = null;
 
 			foreach (var method in methods)
 			{
@@ -253,8 +253,8 @@ namespace AsyncLua.Values
 		/// The offset into <paramref name="args"/> at which the explicit arguments start
 		/// (e.g., 1 if the first argument is the UserData instance for instance methods).
 		/// </param>
-		/// <returns>An array of CLR objects suitable for <see cref="MethodInfo.Invoke"/>.</returns>
-		public static object?[] PrepareCallArguments(LuaCallingContext ctx, MethodInfo method, ParameterInfo[] parameters, LuaValue[] args, int argOffset)
+		/// <returns>An array of CLR objects suitable for <see cref="MethodBase.Invoke(object, object[])"/>.</returns>
+		public static object?[] PrepareCallArguments(LuaCallingContext ctx, MethodBase method, ParameterInfo[] parameters, LuaValue[] args, int argOffset)
 		{
 			var hasParams = parameters.Length > 0
 				&& parameters[parameters.Length - 1].GetCustomAttributes(typeof(ParamArrayAttribute), false).Any();

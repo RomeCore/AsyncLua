@@ -102,6 +102,10 @@ namespace AsyncLua.Values
 				return table;
 			}
 
+			// A Type becomes the static object of the type: static members and constructors, not System.Type reflection.
+			if (value is Type staticType)
+				return UserDataMetatableGenerator.CreateStaticObject(staticType);
+
 			var ud = new LuaUserData(value, type.Name);
 			ud.Metatable = UserDataMetatableGenerator.GetOrCreate(ud);
 			return ud;

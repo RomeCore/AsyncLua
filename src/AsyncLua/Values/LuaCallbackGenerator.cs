@@ -71,6 +71,69 @@ namespace AsyncLua.Values
 			CreateCore(target, overloads, takeSelfFromUserData: true);
 
 		/// <summary>
+		/// Builds a Lua function that constructs instances of the constructors' declaring type, resolving the overload
+		/// from the Lua arguments, and returns the new object as its userdata.
+		/// </summary>
+		/// <param name="constructors">The candidate constructors; at least one is required.</param>
+		/// <returns>The Lua function.</returns>
+		/// <exception cref="ArgumentException">
+		/// No constructors are given or a constructor is <see langword="null"/>.
+		/// </exception>
+		public static LuaFunction CreateConstructor(params ConstructorInfo[] constructors)
+		{
+			if (constructors is null || constructors.Length == 0)
+				throw new ArgumentException("At least one constructor is required.", nameof(constructors));
+
+			foreach (var constructor in constructors)
+			{
+				if (constructor is null)
+					throw new ArgumentException("A constructor must not be null.", nameof(constructors));
+			}
+
+			var type = constructors[0].DeclaringType ?? typeof(object);
+
+			return new LuaCallbackFunction((ctx, args) =>
+			{
+				try
+				{
+					var match = constructors.Length == 1
+						? constructors[0]
+						: ResolveConstructor(constructors, type, args);
+
+					var callArgs = UserDataOverloadResolver.PrepareCallArguments(
+						ctx, match, match.GetParameters(), args, 0);
+					var instance = match.Invoke(callArgs);
+					return [LuaValueConverter.ToLuaValue(instance)];
+				}
+				catch (TargetInvocationException tie)
+				{
+					throw new LuaRuntimeException($"Call error: {tie.InnerException?.Message ?? tie.Message}");
+				}
+				catch (Exception ex)
+				{
+					throw new LuaRuntimeException($"Call error: {ex.Message}");
+				}
+			}, $"{type.Name}.new");
+		}
+
+		/// <summary>
+		/// Picks the constructor for the Lua arguments.
+		/// </summary>
+		/// <exception cref="LuaRuntimeException">No constructor matches the arguments.</exception>
+		private static ConstructorInfo ResolveConstructor(ConstructorInfo[] constructors, Type type, LuaValue[] args)
+		{
+			var match = UserDataOverloadResolver.ResolveOverload(constructors, args, out _);
+			if (match is not null)
+				return match;
+
+			var signatures = string.Join(", ", constructors.Select(constructor =>
+				$"{type.Name}({string.Join(", ", constructor.GetParameters().Select(p => p.ParameterType.Name))})"));
+			throw new LuaRuntimeException(
+				$"No matching constructor for '{type.Name}' with {args.Length} argument(s).\n" +
+				$"Available: {signatures}");
+		}
+
+		/// <summary>
 		/// Turns the value a CLR method returned into the Lua results: <c>LuaValue[]</c> is multiple values, a tuple is
 		/// decomposed into its members, anything else is one converted value.
 		/// </summary>
