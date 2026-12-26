@@ -33,10 +33,43 @@ namespace AsyncLua.Values
 	/// <c>__tostring</c>, <c>__len</c> (for <c>Count</c> / <c>Length</c> properties),
 	/// <c>__pairs</c> (for <see cref="IEnumerable"/>), <c>__name</c>.
 	/// </para>
+	/// <para>
+	/// A type can also declare metamethods explicitly: a method marked with <see cref="LuaMetamethodAttribute"/>
+	/// becomes the metamethod event it names, and a static C# operator becomes the matching Lua event
+	/// (<c>operator ==</c> -> <c>__eq</c>, <c>operator +</c> -> <c>__add</c>, ...). An explicit attribute wins over
+	/// an operator, and both win over the convention-based metamethods listed above.
+	/// </para>
 	/// </remarks>
 	public static class UserDataMetatableGenerator
 	{
 		private static readonly ConcurrentDictionary<Type, LuaTable> _cache = new();
+
+		/// <summary>
+		/// Maps the C# operator method names the generator resolves to Lua metamethods.
+		/// </summary>
+		/// <remarks>
+		/// The Lua comparison events cover both directions: the interpreter derives <c>~=</c> from <c>__eq</c> and
+		/// <c>&gt;</c>/<c>&gt;=</c> from <c>__lt</c>/<c>__le</c> with swapped operands, so <c>op_Inequality</c>,
+		/// <c>op_GreaterThan</c> and <c>op_GreaterThanOrEqual</c> have no entry of their own.
+		/// </remarks>
+		private static readonly Dictionary<string, string> _operatorMetamethods = new(StringComparer.Ordinal)
+		{
+			["op_Equality"] = "__eq",
+			["op_LessThan"] = "__lt",
+			["op_LessThanOrEqual"] = "__le",
+			["op_Addition"] = "__add",
+			["op_Subtraction"] = "__sub",
+			["op_Multiply"] = "__mul",
+			["op_Division"] = "__div",
+			["op_Modulus"] = "__mod",
+			["op_UnaryNegation"] = "__unm",
+			["op_BitwiseAnd"] = "__band",
+			["op_BitwiseOr"] = "__bor",
+			["op_ExclusiveOr"] = "__bxor",
+			["op_OnesComplement"] = "__bnot",
+			["op_LeftShift"] = "__shl",
+			["op_RightShift"] = "__shr",
+		};
 
 		// ── Public API ────────────────────────────────────────────────────
 
@@ -65,21 +98,27 @@ namespace AsyncLua.Values
 		{
 			var mt = new LuaTable();
 
+			// Explicit [LuaMetamethod] members and static operators come first, so the conventions below fill in
+			// only what is left: the attribute beats the operator, the operator beats the convention.
+			CollectMetamethods(type, mt);
+
+			// Structural events belong to the generator and cannot be overridden.
 			mt.Set(LuaMetatableEvent.Name, new LuaValue(type.FullName ?? type.Name));
-			mt.Set(LuaMetatableEvent.ToString, CreateToStringFunction(type));
 			mt.Set(LuaMetatableEvent.Index, CreateIndexFunction(type));
 			mt.Set(LuaMetatableEvent.NewIndex, CreateNewIndexFunction(type));
 			mt.Set(LuaMetatableEvent.MetaTable, new LuaValue("This userdata metatable is protected."));
 
-			var callMethod = FindCallMethod(type);
-			if (callMethod != null)
-				mt.Set(LuaMetatableEvent.Call, CreateCallFunction(callMethod));
+			if (!mt.ContainsKey(LuaMetatableEvent.ToString))
+				mt.Set(LuaMetatableEvent.ToString, CreateToStringFunction(type));
 
-			var lenFunc = CreateLenFunction(type);
-			if (lenFunc != null)
+			if (!mt.ContainsKey(LuaMetatableEvent.Call) && FindCallMethod(type) is { } callMethod)
+				mt.Set(LuaMetatableEvent.Call, LuaCallbackGenerator.CreateMemberDispatcher(null, callMethod));
+
+			if (!mt.ContainsKey(LuaMetatableEvent.Len) && CreateLenFunction(type) is { } lenFunc)
 				mt.Set(LuaMetatableEvent.Len, lenFunc);
 
-			if (typeof(IEnumerable).IsAssignableFrom(type) && type != typeof(string))
+			if (!mt.ContainsKey(LuaMetatableEvent.Pairs)
+				&& typeof(IEnumerable).IsAssignableFrom(type) && type != typeof(string))
 				mt.Set(LuaMetatableEvent.Pairs, CreatePairsFunction());
 
 			return mt;
@@ -124,6 +163,137 @@ namespace AsyncLua.Values
 		/// </summary>
 		public static void ClearCache() => _cache.Clear();
 
+		// ── Explicit metamethods ─────────────────────────────────────────
+
+		/// <summary>
+		/// Collects the metamethods the type declares explicitly: methods marked with
+		/// <see cref="LuaMetamethodAttribute"/> first, then the static operators the generator knows.
+		/// </summary>
+		/// <param name="type">The CLR type to inspect.</param>
+		/// <param name="mt">The metatable being built; an event already present is left alone.</param>
+		private static void CollectMetamethods(Type type, LuaTable mt)
+		{
+			const BindingFlags declared = BindingFlags.Public | BindingFlags.NonPublic
+				| BindingFlags.Instance | BindingFlags.Static;
+
+			foreach (var method in type.GetMethods(declared))
+			{
+				if (method.GetCustomAttribute<LuaMetamethodAttribute>() is not { } attribute)
+					continue;
+
+				SetMetamethod(mt, attribute.EventName, method);
+			}
+
+			var operators = type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy);
+			foreach (var method in operators)
+			{
+				if (!method.IsSpecialName || !_operatorMetamethods.TryGetValue(method.Name, out var eventName))
+					continue;
+
+				SetMetamethod(mt, eventName, method);
+			}
+		}
+
+		/// <summary>
+		/// Stores one metamethod under its event key unless an earlier source already defined that event.
+		/// </summary>
+		/// <param name="mt">The metatable being built.</param>
+		/// <param name="eventName">The Lua metamethod name, e.g. <c>__eq</c>.</param>
+		/// <param name="method">The CLR method implementing it.</param>
+		private static void SetMetamethod(LuaTable mt, string eventName, MethodInfo method)
+		{
+			var key = new LuaValue(eventName);
+			if (mt.ContainsKey(key))
+				return;
+
+			mt.Set(key, CreateMetamethodFunction(method));
+		}
+
+		/// <summary>
+		/// Builds the Lua callback that invokes a CLR method as a metamethod.
+		/// </summary>
+		/// <param name="method">The method implementing the metamethod.</param>
+		/// <returns>The metamethod as a Lua function.</returns>
+		/// <remarks>
+		/// An instance method takes its target from the first Lua argument (<c>self</c>), which is not passed to the
+		/// method; a static method (an operator, for example) receives every Lua argument as a plain parameter.
+		/// </remarks>
+		private static LuaCallbackFunction CreateMetamethodFunction(MethodInfo method)
+		{
+			var parameters = method.GetParameters();
+			var returnType = method.ReturnType;
+			var isAsync = AsyncResultTypes.IsAsync(returnType);
+			var returnsVoid = AsyncResultTypes.ReturnsNoValue(returnType);
+			int argOffset = method.IsStatic ? 0 : 1;
+
+			if (isAsync)
+			{
+				return new LuaCallbackFunction(async (ctx, args) =>
+				{
+					try
+					{
+						var target = ResolveMetamethodTarget(method, args);
+						var callArgs = UserDataOverloadResolver.PrepareCallArguments(ctx, method, parameters, args, argOffset);
+						var result = method.Invoke(target, callArgs);
+						if (AsyncResultTypes.AsTask(result) is { } task)
+						{
+							await task.ConfigureAwait(false);
+							LuaValue[] results = returnsVoid ? [] : LuaCallbackGenerator.ConvertMethodResult(AsyncResultTypes.GetResult(task));
+							return LuaCallbackGenerator.AppendByRefResults(method, callArgs, results);
+						}
+
+						LuaValue[] immediate = returnsVoid ? [] : LuaCallbackGenerator.ConvertMethodResult(result);
+						return LuaCallbackGenerator.AppendByRefResults(method, callArgs, immediate);
+					}
+					catch (TargetInvocationException tie)
+					{
+						throw new LuaRuntimeException($"Metamethod error: {tie.InnerException?.Message ?? tie.Message}");
+					}
+					catch (Exception ex)
+					{
+						throw new LuaRuntimeException($"Metamethod error: {ex.Message}");
+					}
+				}, method.Name, isAsync: true);
+			}
+
+			return new LuaCallbackFunction((ctx, args) =>
+			{
+				try
+				{
+					var target = ResolveMetamethodTarget(method, args);
+					var callArgs = UserDataOverloadResolver.PrepareCallArguments(ctx, method, parameters, args, argOffset);
+					var result = method.Invoke(target, callArgs);
+					LuaValue[] results = returnsVoid ? [] : LuaCallbackGenerator.ConvertMethodResult(result);
+					return LuaCallbackGenerator.AppendByRefResults(method, callArgs, results);
+				}
+				catch (TargetInvocationException tie)
+				{
+					throw new LuaRuntimeException($"Metamethod error: {tie.InnerException?.Message ?? tie.Message}");
+				}
+				catch (Exception ex)
+				{
+					throw new LuaRuntimeException($"Metamethod error: {ex.Message}");
+				}
+			}, method.Name, isAsync: false);
+		}
+
+		/// <summary>
+		/// Gets the CLR object an instance metamethod runs against: the target of the first Lua argument.
+		/// </summary>
+		/// <param name="method">The metamethod being invoked.</param>
+		/// <param name="args">The Lua arguments of the metamethod call.</param>
+		/// <returns><see langword="null"/> for a static method, the userdata target for an instance method.</returns>
+		private static object? ResolveMetamethodTarget(MethodInfo method, LuaValue[] args)
+		{
+			if (method.IsStatic)
+				return null;
+
+			if (args.Length == 0 || !args[0].TryGetUserData(out var ud))
+				throw new LuaRuntimeException($"Metamethod '{method.Name}' requires a userdata operand.");
+
+			return ud.Target;
+		}
+
 		// ── __tostring ────────────────────────────────────────────────────
 
 		private static LuaValue CreateToStringFunction(Type type)
@@ -148,7 +318,7 @@ namespace AsyncLua.Values
 		/// <example>
 		/// <c>"Rotate180"</c>, <c>"rotate_180"</c>, <c>"ROTATE_180"</c> all normalise to <c>"rotate180"</c>.
 		/// </example>
-		private static string NormaliseName(string name)
+		public static string NormalizeName(string name)
 		{
 			var sb = new System.Text.StringBuilder(name.Length);
 			foreach (char c in name)
@@ -178,7 +348,7 @@ namespace AsyncLua.Values
 
 			foreach (var member in members)
 			{
-				var normalised = NormaliseName(member.Name);
+				var normalised = NormalizeName(member.Name);
 
 				if (lookup.TryGetValue(normalised, out var existing))
 				{
@@ -205,6 +375,10 @@ namespace AsyncLua.Values
 		private static bool IsMemberVisible(MemberInfo member)
 		{
 			if (member.GetCustomAttribute<LuaHiddenAttribute>() != null)
+				return false;
+
+			// A metamethod is a metatable entry, not an ordinary member: the attribute keeps it out of __index.
+			if (member is MethodInfo metamethod && metamethod.GetCustomAttribute<LuaMetamethodAttribute>() != null)
 				return false;
 
 			if (member is PropertyInfo prop)
@@ -250,7 +424,7 @@ namespace AsyncLua.Values
 						return [];
 
 					var luaName = keyStr;
-					if (!lookup.TryGetValue(NormaliseName(luaName), out var memberGroup))
+					if (!lookup.TryGetValue(NormalizeName(luaName), out var memberGroup))
 						return [];
 
 					var target = ud.Target;
@@ -301,7 +475,7 @@ namespace AsyncLua.Values
 					// Methods.
 					var methods = memberGroup.OfType<MethodInfo>().ToArray();
 					if (methods.Length > 0)
-						return [CreateMethodDispatcher(methods, target)];
+						return [LuaCallbackGenerator.CreateMemberDispatcher(target, methods)];
 
 					return [];
 				},
@@ -327,7 +501,7 @@ namespace AsyncLua.Values
 					var value = args[2];
 					var luaName = keyStr;
 
-					if (!lookup.TryGetValue(NormaliseName(luaName), out var memberGroup))
+					if (!lookup.TryGetValue(NormalizeName(luaName), out var memberGroup))
 						return [];
 
 					var target = ud.Target;
@@ -338,7 +512,7 @@ namespace AsyncLua.Values
 						{
 							try
 							{
-								var converted = LuaValueConverter.ToClrObject(value, prop.PropertyType);
+								var converted = LuaValueConverter.ToClrObject(value, prop.PropertyType, ctx);
 								prop.SetValue(prop.SetMethod!.IsStatic ? null : target, converted);
 								return [];
 							}
@@ -352,7 +526,7 @@ namespace AsyncLua.Values
 						{
 							try
 							{
-								var converted = LuaValueConverter.ToClrObject(value, field.FieldType);
+								var converted = LuaValueConverter.ToClrObject(value, field.FieldType, ctx);
 								field.SetValue(field.IsStatic ? null : target, converted);
 								return [];
 							}
@@ -382,178 +556,6 @@ namespace AsyncLua.Values
 			return null;
 		}
 
-		private static LuaValue CreateCallFunction(MethodInfo invokeMethod)
-		{
-			var parameters = invokeMethod.GetParameters();
-			var returnType = invokeMethod.ReturnType;
-			var isAsyncTask = returnType == typeof(Task)
-				|| (returnType.IsGenericType && returnType.GetGenericTypeDefinition() == typeof(Task<>));
-			var returnsVoid = returnType == typeof(void) || returnType == typeof(Task);
-
-			if (isAsyncTask)
-			{
-				return CreateAsyncCallFunction(invokeMethod, parameters, returnsVoid);
-			}
-
-			return CreateSyncCallFunction(invokeMethod, parameters, returnsVoid);
-		}
-
-		private static LuaValue CreateSyncCallFunction(MethodInfo method, ParameterInfo[] parameters, bool returnsVoid)
-		{
-			return new LuaCallbackFunction((ctx, args) =>
-			{
-				try
-				{
-					LuaUserData? ud = args.Length > 0 && args[0].TryGetUserData(out var udValue) ? udValue : null;
-					var target = ud?.Target;
-					var callArgs = UserDataOverloadResolver.PrepareCallArguments(ctx, method, parameters, args, ud != null ? 1 : 0);
-
-					var result = method.Invoke(target, callArgs);
-					if (returnsVoid)
-						return [];
-
-					// A method returning LuaValue[] yields multiple results, not one table - same as async.
-					if (result is LuaValue[] values)
-						return values;
-
-					var converted = LuaValueConverter.ToLuaValue(result);
-					return [converted];
-				}
-				catch (TargetInvocationException tie)
-				{
-					throw new LuaRuntimeException($"Call error: {tie.InnerException?.Message ?? tie.Message}");
-				}
-				catch (Exception ex)
-				{
-					throw new LuaRuntimeException($"Call error: {ex.Message}");
-				}
-			}, method.Name, isAsync: false);
-		}
-
-		private static LuaValue CreateAsyncCallFunction(MethodInfo method, ParameterInfo[] parameters, bool returnsVoid)
-		{
-			return new LuaCallbackFunction(async (ctx, args) =>
-			{
-				try
-				{
-					LuaUserData? ud = args.Length > 0 && args[0].TryGetUserData(out var udValue) ? udValue : null;
-					var target = ud?.Target;
-					var callArgs = UserDataOverloadResolver.PrepareCallArguments(ctx, method, parameters, args, ud != null ? 1 : 0);
-
-					var result = method.Invoke(target, callArgs);
-
-					if (result is Task task)
-					{
-						await task.ConfigureAwait(false);
-						if (returnsVoid)
-							return [];
-
-						var resultType = result.GetType();
-						if (resultType.IsGenericType)
-						{
-							var resultValue = resultType.GetProperty("Result")?.GetValue(result);
-							// An async method returning LuaValue[] yields multiple results, not one table.
-							if (resultValue is LuaValue[] values)
-								return values;
-							var converted = LuaValueConverter.ToLuaValue(resultValue);
-							return [converted];
-						}
-
-						return [];
-					}
-
-					return [];
-				}
-				catch (TargetInvocationException tie)
-				{
-					throw new LuaRuntimeException($"Call error: {tie.InnerException?.Message ?? tie.Message}");
-				}
-				catch (Exception ex)
-				{
-					throw new LuaRuntimeException($"Call error: {ex.Message}");
-				}
-			}, method.Name, isAsync: true);
-		}
-
-		// ── Method dispatcher ────────────────────────────────────────────
-
-		private static bool IsAsyncMethod(MethodInfo method)
-		{
-			var t = method.ReturnType;
-			return t == typeof(Task) || (t.IsGenericType && t.GetGenericTypeDefinition() == typeof(Task<>));
-		}
-
-		private static LuaValue CreateMethodDispatcher(MethodInfo[] methods, object? staticTarget)
-		{
-			if (methods.Length == 1)
-				return CreateCallFunction(methods[0]);
-
-			bool anyAsync = methods.Any(IsAsyncMethod);
-
-			if (anyAsync)
-			{
-				return new LuaCallbackFunction(async (ctx, args) =>
-				{
-					LuaUserData? ud = args.Length > 0 && args[0].TryGetUserData(out var udValue) ? udValue : null;
-					var target = ud?.Target ?? staticTarget;
-
-					int argOffset = ud != null ? 1 : 0;
-					var providedArgs = args.Skip(argOffset).ToArray();
-
-					var match = UserDataOverloadResolver.ResolveOverload(methods, providedArgs, out _);
-					if (match == null)
-					{
-						var sigs = string.Join(", ", methods.Select(m =>
-							$"{m.Name}({string.Join(", ", m.GetParameters().Select(p => p.ParameterType.Name))})"));
-						throw new LuaRuntimeException(
-							$"No matching overload for '{methods[0].Name}' with {providedArgs.Length} argument(s).\n" +
-							$"Available: {sigs}");
-					}
-
-					var callFunc = CreateCallFunction(match);
-					if (callFunc.TryGetFunction(out var fn) && fn is LuaCallbackFunction lcf)
-					{
-						if (lcf.IsAsync)
-							return await lcf.InvokeAsync(ctx, args);
-						else
-							return lcf.Invoke(ctx, args);
-					}
-
-					return [];
-				},
-				methods[0].Name,
-				isAsync: true);
-			}
-			else
-			{
-				return new LuaCallbackFunction((ctx, args) =>
-				{
-					LuaUserData? ud = args.Length > 0 && args[0].TryGetUserData(out var udValue) ? udValue : null;
-					var target = ud?.Target ?? staticTarget;
-
-					int argOffset = ud != null ? 1 : 0;
-					var providedArgs = args.Skip(argOffset).ToArray();
-
-					var match = UserDataOverloadResolver.ResolveOverload(methods, providedArgs, out _);
-					if (match == null)
-					{
-						var sigs = string.Join(", ", methods.Select(m =>
-							$"{m.Name}({string.Join(", ", m.GetParameters().Select(p => p.ParameterType.Name))})"));
-						throw new LuaRuntimeException(
-							$"No matching overload for '{methods[0].Name}' with {providedArgs.Length} argument(s).\n" +
-							$"Available: {sigs}");
-					}
-
-					var callFunc = CreateCallFunction(match);
-					if (callFunc.TryGetFunction(out var fn) && fn is LuaCallbackFunction lcf)
-						return lcf.Invoke(ctx, args);
-
-					return [];
-				},
-				methods[0].Name);
-			}
-		}
-
 		// ── Event accessor ───────────────────────────────────────────────
 
 		private static LuaValue CreateEventAccessor(EventInfo evt, object target)
@@ -565,7 +567,7 @@ namespace AsyncLua.Values
 
 				bool add = args.Length < 3 || args[2].ToBoolean();
 				var eventType = evt.EventHandlerType;
-				Delegate d = CreateLuaDelegate(eventType!, ctx, handler);
+				Delegate d = LuaDelegateFactory.Create(eventType!, ctx, handler);
 
 				try
 				{
@@ -582,35 +584,6 @@ namespace AsyncLua.Values
 				return [];
 			},
 			evt.Name);
-		}
-
-		private static Delegate CreateLuaDelegate(Type delegateType, LuaCallingContext ctx, LuaFunction handler)
-		{
-			var method = delegateType.GetMethod("Invoke")!;
-			return Delegate.CreateDelegate(
-				delegateType,
-				new LuaDelegateTarget(ctx, handler, method.ReturnType),
-				nameof(LuaDelegateTarget.Invoke));
-		}
-
-		private sealed class LuaDelegateTarget
-		{
-			private readonly LuaCallingContext _ctx;
-			private readonly LuaFunction _handler;
-
-			public LuaDelegateTarget(LuaCallingContext ctx, LuaFunction handler, Type returnType)
-			{
-				_ctx = ctx;
-				_handler = handler;
-			}
-
-#pragma warning disable IDE0060
-			public void Invoke(params object?[] args)
-#pragma warning restore IDE0060
-			{
-				var luaArgs = args.Select(a => LuaValueConverter.ToLuaValue(a)).ToArray();
-				_handler.InvokeAsync(_ctx, luaArgs).GetAwaiter().GetResult();
-			}
 		}
 
 		// ── __len ────────────────────────────────────────────────────────

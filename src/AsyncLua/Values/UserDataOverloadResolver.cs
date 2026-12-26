@@ -71,7 +71,11 @@ namespace AsyncLua.Values
 			foreach (var method in methods)
 			{
 				var allPars = method.GetParameters();
-				var explicitParams = allPars.Where(p => !IsHiddenParameter(p.ParameterType)).ToArray();
+				// Hidden parameters are injected by the generator and out parameters are filled by the method, so
+				// neither consumes a Lua argument.
+				var explicitParams = allPars
+					.Where(p => !IsHiddenParameter(p.ParameterType) && !p.IsOut)
+					.ToArray();
 				int score = 0;
 
 				int explicitParamCount = explicitParams.Length;
@@ -132,7 +136,7 @@ namespace AsyncLua.Values
 
 				// Bonus for methods accepting hidden parameters (prefer methods
 				// that can receive LuaCallingContext / CancellationToken).
-				int hiddenCount = allPars.Length - explicitParams.Length;
+				int hiddenCount = allPars.Count(p => IsHiddenParameter(p.ParameterType));
 				score -= hiddenCount * 2;
 
 				if (score < bestScore)
@@ -161,6 +165,10 @@ namespace AsyncLua.Values
 				return true;
 			}
 
+			// A ref/out parameter takes or returns the element type, never the byref type itself.
+			if (targetType.IsByRef)
+				targetType = targetType.GetElementType()!;
+
 			if (targetType == typeof(LuaValue)) { cost = 1; return true; }
 			if (value.TryGetObject(out var payload))
 			{
@@ -175,35 +183,39 @@ namespace AsyncLua.Values
 				return cost < 50;
 			}
 
+			var actualType = Nullable.GetUnderlyingType(targetType) ?? targetType;
+
 			if (value.Type == LuaType.Boolean)
 			{
-				if (targetType == typeof(bool) || targetType == typeof(object)) { cost = 1; return true; }
-				if (targetType == typeof(string)) { cost = 5; return true; }
+				if (actualType == typeof(bool) || targetType == typeof(object)) { cost = 1; return true; }
+				if (actualType == typeof(string)) { cost = 5; return true; }
 				return false;
 			}
 
 			if (value.Type == LuaType.Number)
 			{
-				if (PointNumberTypes.Contains(targetType)) { cost = 1; return true; }
-				if (IntegerNumberTypes.Contains(targetType)) { cost = 2; return true; }
-				if (targetType == typeof(string) || targetType == typeof(char)) { cost = 5; return true; }
-				if (targetType.IsEnum) { cost = 3; return true; }
+				if (PointNumberTypes.Contains(actualType)) { cost = 1; return true; }
+				if (IntegerNumberTypes.Contains(actualType)) { cost = 2; return true; }
+				if (actualType == typeof(string) || actualType == typeof(char)) { cost = 5; return true; }
+				if (actualType.IsEnum) { cost = 3; return true; }
+				if (targetType == typeof(object)) { cost = 3; return true; }
 				return false;
 			}
 
 			if (value.Type == LuaType.String)
 			{
-				if (targetType == typeof(string) || targetType == typeof(object)) { cost = 1; return true; }
-				if (targetType.IsEnum) { cost = 3; return true; }
-				if (targetType == typeof(char)) { cost = 2; return true; }
-				if (NumberTypes.Contains(targetType)) { cost = 5; return true; }
+				if (actualType == typeof(string) || targetType == typeof(object)) { cost = 1; return true; }
+				if (actualType.IsEnum) { cost = 3; return true; }
+				if (actualType == typeof(char)) { cost = 2; return true; }
+				if (NumberTypes.Contains(actualType)) { cost = 5; return true; }
+				if (actualType == typeof(bool)) { cost = 5; return true; }
 				return false;
 			}
 
 			if (value.TryGetUserData(out var ud))
 			{
-				var actualType = ud.Target.GetType();
-				if (targetType.IsAssignableFrom(actualType)) { cost = 1; return true; }
+				var target = ud.Target.GetType();
+				if (targetType.IsAssignableFrom(target)) { cost = 1; return true; }
 				if (targetType == typeof(object)) { cost = 2; return true; }
 				return false;
 			}
@@ -212,14 +224,15 @@ namespace AsyncLua.Values
 			{
 				if (targetType == typeof(object) || targetType.IsArray) { cost = 3; return true; }
 				if (targetType == typeof(LuaTable)) { cost = 1; return true; }
-				if (targetType != typeof(string) && typeof(IEnumerable).IsAssignableFrom(targetType)) { cost = 5; return true; }
+				if (actualType != typeof(string) && typeof(IEnumerable).IsAssignableFrom(actualType)) { cost = 5; return true; }
+				if (LuaTableObjectMapper.CanMap(actualType)) { cost = 4; return true; }
 				return false;
 			}
 
 			if (value.Type == LuaType.Function)
 			{
 				if (targetType == typeof(object) || targetType == typeof(LuaFunction)) { cost = 1; return true; }
-				if (typeof(Delegate).IsAssignableFrom(targetType)) { cost = 5; return true; }
+				if (typeof(Delegate).IsAssignableFrom(actualType)) { cost = 5; return true; }
 				return false;
 			}
 
@@ -269,15 +282,33 @@ namespace AsyncLua.Values
 					for (int j = 0; j < remainingCount; j++)
 					{
 						var val = args[argOffset + luaArgIndex + j];
-						paramsArray.SetValue(LuaValueConverter.ToClrObject(val, elementType), j);
+						paramsArray.SetValue(LuaValueConverter.ToClrObject(val, elementType, ctx), j);
 					}
 					callArgs[i] = paramsArray;
 				}
+				else if (paramType.IsByRef)
+				{
+					// An out parameter is filled by the method and takes no Lua argument; a ref parameter takes one
+					// and its updated value is read back after the call.
+					var elementType = paramType.GetElementType()!;
+					if (parameters[i].IsOut)
+					{
+						callArgs[i] = null;
+					}
+					else if (argOffset + luaArgIndex < args.Length)
+					{
+						callArgs[i] = LuaValueConverter.ToClrObject(args[argOffset + luaArgIndex], elementType, ctx);
+						luaArgIndex++;
+					}
+					else
+					{
+						throw new LuaRuntimeException(
+							$"{method.Name}: missing argument for ref parameter '{parameters[i].Name}'.");
+					}
+				}
 				else if (argOffset + luaArgIndex < args.Length)
 				{
-					callArgs[i] = LuaValueConverter.ToClrObject(args[argOffset + luaArgIndex], paramType);
-					if (parameters[i].IsOut)
-						callArgs[i] = null;
+					callArgs[i] = LuaValueConverter.ToClrObject(args[argOffset + luaArgIndex], paramType, ctx);
 					luaArgIndex++;
 				}
 				else
